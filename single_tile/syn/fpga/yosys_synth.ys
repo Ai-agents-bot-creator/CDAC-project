@@ -1,0 +1,22 @@
+# single_tile/syn/fpga/yosys_synth.ys — Open-source Yosys XC7 check for standalone 1x1 top
+read_verilog -sv -DSYNTHESIS rtl/tile_pkg.sv
+read_verilog -sv -DSYNTHESIS rtl/reset_sync.sv
+read_verilog -sv -DSYNTHESIS rtl/core_proc.sv
+read_verilog -sv -DSYNTHESIS rtl/l2_bank.sv
+read_verilog -sv -DSYNTHESIS rtl/l2_ctrl.sv
+read_verilog -sv -DSYNTHESIS rtl/l2_mem_adapter.sv
+read_verilog -sv -DSYNTHESIS rtl/l1_mesi_ctrl.sv
+read_verilog -sv -DSYNTHESIS rtl/dir_ctrl.sv
+read_verilog -sv -DSYNTHESIS rtl/home_decode.sv
+read_verilog -sv -DSYNTHESIS rtl/intra_tile_mux.sv
+read_verilog -sv -DSYNTHESIS rtl/nic.sv
+read_verilog -sv -DSYNTHESIS rtl/router.sv
+read_verilog -sv -DSYNTHESIS rtl/cpu_tile.sv
+read_verilog -sv -DSYNTHESIS rtl/fpga_mem.sv
+read_verilog -sv -DSYNTHESIS rtl/single_tile_sys.sv
+read_verilog -sv -DSYNTHESIS rtl/single_tile_top.sv
+
+hierarchy -check -top single_tile_top
+synth_xilinx -family xc7 -top single_tile_top
+check
+stat

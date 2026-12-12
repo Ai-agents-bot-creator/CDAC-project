@@ -1,0 +1,162 @@
+Vivado% create_project zedboard_noc_sim ./vivado_sim_project -part xc7z020clg484-1 -force
+zedboard_noc_sim
+Vivado% add_files -norecurse {
+rtl/pkg/tile_pkg.sv
+rtl/prim/reset_sync.sv
+rtl/core/core_proc.sv
+rtl/l2/l2_bank.sv
+rtl/l2/l2_ctrl.sv
+rtl/l2/l2_mem_adapter.sv
+rtl/l1/l1_mesi_ctrl.sv
+rtl/directory/dir_ctrl.sv
+rtl/tile/home_decode.sv
+rtl/tile/intra_tile_mux.sv
+rtl/nic/nic.sv
+rtl/router/router.sv
+rtl/tile/cpu_tile.sv
+rtl/mesh/fpga_mem.sv
+rtl/mesh/mesh_top.sv
+rtl/mesh/fpga_top.sv
+}
+C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/rtl/pkg/tile_pkg.sv C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/rtl/prim/reset_sync.sv C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/rtl/core/core_proc.sv C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/rtl/l2/l2_bank.sv C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/rtl/l2/l2_ctrl.sv C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/rtl/l2/l2_mem_adapter.sv C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/rtl/l1/l1_mesi_ctrl.sv C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/rtl/directory/dir_ctrl.sv C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/rtl/tile/home_decode.sv C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/rtl/tile/intra_tile_mux.sv C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/rtl/nic/nic.sv C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/rtl/router/router.sv C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/rtl/tile/cpu_tile.sv C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/rtl/mesh/fpga_mem.sv C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/rtl/mesh/mesh_top.sv C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/rtl/mesh/fpga_top.sv
+Vivado%
+Vivado% set_property file_type SystemVerilog [get_files -of_objects [get_filesets sources_1]]
+Vivado% update_compile_order -fileset sources_1
+Vivado% add_files -fileset sim_1 -norecurse {tb/sv/tb_mesh_2x2.sv}
+C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/tb/sv/tb_mesh_2x2.sv
+Vivado% set_property top tb_mesh_2x2 [get_filesets sim_1]
+Vivado% update_compile_order -fileset sim_1
+Vivado% add_files -fileset sim_1 -norecurse {tb/sv/tb_fpga_top.sv}
+C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/tb/sv/tb_fpga_top.sv
+Vivado% set_property top tb_fpga_top [get_filesets sim_1]
+Vivado% update_compile_order -fileset sim_1
+Vivado% launch_simulation
+Command: launch_simulation
+INFO: [Vivado 12-12493] Simulation top is 'tb_fpga_top'
+WARNING: [Vivado 12-13340] Unable to auto find GCC executables from simulator install path! (path not set)
+INFO: [Vivado 12-5682] Launching behavioral simulation in 'C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/vivado_sim_project/zedboard_noc_sim.sim/sim_1/behav/xsim'
+INFO: [SIM-utils-51] Simulation object is 'sim_1'
+INFO: [SIM-utils-72] Using boost library from 'C:/Xilinx/Vivado/2024.2/tps/boost_1_72_0'
+INFO: [SIM-utils-54] Inspecting design source files for 'tb_fpga_top' in fileset 'sim_1'...
+INFO: [USF-XSim-97] Finding global include files...
+INFO: [USF-XSim-98] Fetching design files from 'sim_1'...
+INFO: [USF-XSim-2] XSim::Compile design
+INFO: [USF-XSim-61] Executing 'COMPILE and ANALYZE' step in 'C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/vivado_sim_project/zedboard_noc_sim.sim/sim_1/behav/xsim'
+"xvlog --incr --relax -L uvm -prj tb_fpga_top_vlog.prj"
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/rtl/pkg/tile_pkg.sv" into library xil_defaultlib
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/rtl/core/core_proc.sv" into library xil_defaultlib
+INFO: [VRFC 10-311] analyzing module core_proc
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/rtl/tile/cpu_tile.sv" into library xil_defaultlib
+INFO: [VRFC 10-311] analyzing module cpu_tile
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/rtl/directory/dir_ctrl.sv" into library xil_defaultlib
+INFO: [VRFC 10-311] analyzing module dir_ctrl
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/rtl/mesh/fpga_mem.sv" into library xil_defaultlib
+INFO: [VRFC 10-311] analyzing module fpga_mem
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/rtl/mesh/fpga_top.sv" into library xil_defaultlib
+INFO: [VRFC 10-311] analyzing module fpga_top
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/rtl/tile/home_decode.sv" into library xil_defaultlib
+INFO: [VRFC 10-311] analyzing module home_decode
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/rtl/tile/intra_tile_mux.sv" into library xil_defaultlib
+INFO: [VRFC 10-311] analyzing module intra_tile_mux
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/rtl/l1/l1_mesi_ctrl.sv" into library xil_defaultlib
+INFO: [VRFC 10-311] analyzing module l1_mesi_ctrl
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/rtl/l2/l2_bank.sv" into library xil_defaultlib
+INFO: [VRFC 10-311] analyzing module l2_bank
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/rtl/l2/l2_ctrl.sv" into library xil_defaultlib
+INFO: [VRFC 10-311] analyzing module l2_ctrl
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/rtl/l2/l2_mem_adapter.sv" into library xil_defaultlib
+INFO: [VRFC 10-311] analyzing module l2_mem_adapter
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/rtl/mesh/mesh_top.sv" into library xil_defaultlib
+INFO: [VRFC 10-311] analyzing module mesh_top
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/rtl/nic/nic.sv" into library xil_defaultlib
+INFO: [VRFC 10-311] analyzing module nic
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/rtl/prim/reset_sync.sv" into library xil_defaultlib
+INFO: [VRFC 10-311] analyzing module reset_sync
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/rtl/router/router.sv" into library xil_defaultlib
+INFO: [VRFC 10-311] analyzing module router
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/tb/sv/tb_fpga_top.sv" into library xil_defaultlib
+INFO: [VRFC 10-311] analyzing module tb_fpga_top
+INFO: [VRFC 10-2263] Analyzing Verilog file "C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/vivado_sim_project/zedboard_noc_sim.sim/sim_1/behav/xsim/glbl.v" into library xil_defaultlib
+INFO: [VRFC 10-311] analyzing module glbl
+run_program: Time (s): cpu = 00:00:00 ; elapsed = 00:00:05 . Memory (MB): peak = 2082.320 ; gain = 0.000
+INFO: [USF-XSim-69] 'compile' step finished in '5' seconds
+INFO: [USF-XSim-3] XSim::Elaborate design
+INFO: [USF-XSim-61] Executing 'ELABORATE' step in 'C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/vivado_sim_project/zedboard_noc_sim.sim/sim_1/behav/xsim'
+"xelab --incr --debug typical --relax --mt 2 -L xil_defaultlib -L uvm -L unisims_ver -L unimacro_ver -L secureip --snapshot tb_fpga_top_behav xil_defaultlib.tb_fpga_top xil_defaultlib.glbl -log elaborate.log"
+Vivado Simulator v2024.2.0
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved.
+Copyright 2022-2024 Advanced Micro Devices, Inc. All Rights Reserved.
+Running: C:/Xilinx/Vivado/2024.2/bin/unwrapped/win64.o/xelab.exe --incr --debug typical --relax --mt 2 -L xil_defaultlib -L uvm -L unisims_ver -L unimacro_ver -L secureip --snapshot tb_fpga_top_behav xil_defaultlib.tb_fpga_top xil_defaultlib.glbl -log elaborate.log
+Using 2 slave threads.
+Starting static elaboration
+Pass Through NonSizing Optimizer
+Completed static elaboration
+Starting simulation data flow analysis
+WARNING: [VRFC 10-2649] an enum variable may only be assigned the same enum typed variable or one of its values [C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/rtl/l1/l1_mesi_ctrl.sv:466]
+WARNING: [VRFC 10-2649] an enum variable may only be assigned the same enum typed variable or one of its values [C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/rtl/directory/dir_ctrl.sv:1082]
+WARNING: [VRFC 10-2649] an enum variable may only be assigned the same enum typed variable or one of its values [C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/rtl/directory/dir_ctrl.sv:787]
+WARNING: [VRFC 10-2649] an enum variable may only be assigned the same enum typed variable or one of its values [C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/rtl/directory/dir_ctrl.sv:788]
+WARNING: [VRFC 10-2649] an enum variable may only be assigned the same enum typed variable or one of its values [C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/rtl/mesh/mesh_top.sv:131]
+Completed simulation data flow analysis
+Time Resolution for simulation is 1ps
+Compiling package xil_defaultlib.tile_pkg
+Compiling module xil_defaultlib.reset_sync
+Compiling module xil_defaultlib.core_proc(TILE_ID=2'b0,SELF_TEST...
+Compiling module xil_defaultlib.core_proc(TILE_ID=2'b01)
+Compiling module xil_defaultlib.core_proc(TILE_ID=2'b10)
+Compiling module xil_defaultlib.core_proc(TILE_ID=2'b11)
+Compiling module xil_defaultlib.l1_mesi_ctrl_default
+Compiling module xil_defaultlib.router_default
+Compiling module xil_defaultlib.nic_default
+Compiling module xil_defaultlib.dir_ctrl_default
+Compiling module xil_defaultlib.l2_bank_default
+Compiling module xil_defaultlib.l2_ctrl_default
+Compiling module xil_defaultlib.l2_mem_adapter
+Compiling module xil_defaultlib.home_decode(TILE_ID=2'b0)
+Compiling module xil_defaultlib.intra_tile_mux(TILE_ID=2'b0)
+Compiling module xil_defaultlib.cpu_tile(TILE_ID=2'b0)
+Compiling module xil_defaultlib.home_decode(TILE_ID=2'b01)
+Compiling module xil_defaultlib.intra_tile_mux(TILE_ID=2'b01)
+Compiling module xil_defaultlib.cpu_tile(TILE_ID=2'b01)
+Compiling module xil_defaultlib.home_decode(TILE_ID=2'b10)
+Compiling module xil_defaultlib.intra_tile_mux(TILE_ID=2'b10)
+Compiling module xil_defaultlib.cpu_tile(TILE_ID=2'b10)
+Compiling module xil_defaultlib.home_decode(TILE_ID=2'b11)
+Compiling module xil_defaultlib.intra_tile_mux(TILE_ID=2'b11)
+Compiling module xil_defaultlib.cpu_tile(TILE_ID=2'b11)
+Compiling module xil_defaultlib.mesh_top_default
+Compiling module xil_defaultlib.fpga_mem_default
+Compiling module xil_defaultlib.fpga_top_default
+Compiling module xil_defaultlib.tb_fpga_top
+Compiling module xil_defaultlib.glbl
+Built simulation snapshot tb_fpga_top_behav
+run_program: Time (s): cpu = 00:00:00 ; elapsed = 00:00:15 . Memory (MB): peak = 2082.320 ; gain = 0.000
+INFO: [USF-XSim-69] 'elaborate' step finished in '14' seconds
+INFO: [USF-XSim-4] XSim::Simulate design
+INFO: [USF-XSim-61] Executing 'SIMULATE' step in 'C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/vivado_sim_project/zedboard_noc_sim.sim/sim_1/behav/xsim'
+INFO: [USF-XSim-98] *** Running xsim
+   with args "tb_fpga_top_behav -key {Behavioral:sim_1:Functional:tb_fpga_top} -tclbatch {tb_fpga_top.tcl} -log {simulate.log}"
+INFO: [USF-XSim-8] Loading simulator feature
+Time resolution is 1 ps
+source tb_fpga_top.tcl
+# set curr_wave [current_wave_config]
+# if { [string length $curr_wave] == 0 } {
+#   if { [llength [get_objects]] > 0} {
+#     add_wave /
+#     set_property needs_save false [current_wave_config]
+#   } else {
+#      send_msg_id Add_Wave-1 WARNING "No top level signals found. Simulator will start without a wave window. If you want to open a wave window go to 'File->New Waveform Configuration' or type 'create_wave_config' in the TCL console."
+#   }
+# }
+# run 1000ns
+TB_FPGA_TOP PASSED: ZedBoard self-test PASS LED asserted with active-HIGH BTNC reset.
+$finish called at time : 685 ns : File "C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/tb/sv/tb_fpga_top.sv" Line 34
+INFO: [USF-XSim-96] XSim completed. Design snapshot 'tb_fpga_top_behav' loaded.
+INFO: [USF-XSim-97] XSim simulation ran for 1000ns
+launch_simulation: Time (s): cpu = 00:00:00 ; elapsed = 00:00:24 . Memory (MB): peak = 2105.387 ; gain = 23.066
+Vivado% run all
+WARNING: File descriptor (-20000) passed to $fwrite is not valid. Please compile the design with -debug for source location information.
+TB_FPGA_TOP PASSED: ZedBoard self-test PASS LED asserted with active-HIGH BTNC reset.
+WARNING: File/Multi-channel descriptor (-20000) passed to $fclose is not valid. Please compile the design with -debug for source location information.
+$finish called at time : 695 ns : File "C:/Users/saich/Downloads/zedboard-2x2-cache-coherent-noc/tb/sv/tb_fpga_top.sv" Line 34
+Vivado%

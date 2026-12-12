@@ -1,0 +1,22 @@
+# yosys_synth.ys — Open-source Yosys XC7 synthesis check for 2x2 fpga_top
+read_verilog -sv -DSYNTHESIS rtl/pkg/tile_pkg.sv
+read_verilog -sv -DSYNTHESIS rtl/prim/reset_sync.sv
+read_verilog -sv -DSYNTHESIS rtl/core/core_proc.sv
+read_verilog -sv -DSYNTHESIS rtl/l2/l2_bank.sv
+read_verilog -sv -DSYNTHESIS rtl/l2/l2_ctrl.sv
+read_verilog -sv -DSYNTHESIS rtl/l2/l2_mem_adapter.sv
+read_verilog -sv -DSYNTHESIS rtl/l1/l1_mesi_ctrl.sv
+read_verilog -sv -DSYNTHESIS rtl/directory/dir_ctrl.sv
+read_verilog -sv -DSYNTHESIS rtl/tile/home_decode.sv
+read_verilog -sv -DSYNTHESIS rtl/tile/intra_tile_mux.sv
+read_verilog -sv -DSYNTHESIS rtl/nic/nic.sv
+read_verilog -sv -DSYNTHESIS rtl/router/router.sv
+read_verilog -sv -DSYNTHESIS rtl/tile/cpu_tile.sv
+read_verilog -sv -DSYNTHESIS rtl/mesh/fpga_mem.sv
+read_verilog -sv -DSYNTHESIS rtl/mesh/mesh_top.sv
+read_verilog -sv -DSYNTHESIS rtl/mesh/fpga_top.sv
+
+hierarchy -check -top fpga_top
+synth_xilinx -family xc7 -top fpga_top
+check
+stat

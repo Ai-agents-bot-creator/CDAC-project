@@ -1,0 +1,25 @@
+# compile verilog/system verilog design source files
+sv xil_defaultlib  \
+"../../../../../../temp/rtl/pkg/tile_pkg.sv" \
+"../../../../../../temp/rtl/core/core_proc.sv" \
+"../../../../../../temp/rtl/tile/cpu_tile.sv" \
+"../../../../../../temp/rtl/directory/dir_ctrl.sv" \
+"../../../../../../temp/rtl/mesh/fpga_mem.sv" \
+"../../../../../../temp/rtl/mesh/fpga_top.sv" \
+"../../../../../../temp/rtl/tile/home_decode.sv" \
+"../../../../../../temp/rtl/tile/intra_tile_mux.sv" \
+"../../../../../../temp/rtl/l1/l1_mesi_ctrl.sv" \
+"../../../../../../temp/rtl/l2/l2_bank.sv" \
+"../../../../../../temp/rtl/l2/l2_ctrl.sv" \
+"../../../../../../temp/rtl/l2/l2_mem_adapter.sv" \
+"../../../../../../temp/rtl/mesh/mesh_top.sv" \
+"../../../../../../temp/rtl/nic/nic.sv" \
+"../../../../../../temp/rtl/prim/reset_sync.sv" \
+"../../../../../../temp/rtl/router/router.sv" \
+"../../../../../../temp/tb/sv/tb_fpga_top.sv" \
+
+# compile glbl module
+verilog xil_defaultlib "glbl.v"
+
+# Do not sort compile order
+nosort

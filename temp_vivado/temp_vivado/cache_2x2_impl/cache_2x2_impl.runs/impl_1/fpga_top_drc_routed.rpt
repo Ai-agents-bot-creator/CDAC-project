@@ -1,0 +1,386 @@
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2024 Advanced Micro Devices, Inc. All Rights Reserved.
+---------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version : Vivado v.2024.2 (win64) Build 5239630 Fri Nov 08 22:35:27 MST 2024
+| Date         : Thu Dec 10 17:10:45 2026
+| Host         : VICTUS-15 running 64-bit major release  (build 9200)
+| Command      : report_drc -file fpga_top_drc_routed.rpt -pb fpga_top_drc_routed.pb -rpx fpga_top_drc_routed.rpx
+| Design       : fpga_top
+| Device       : xc7z020clg484-1
+| Speed File   : -1
+| Design State : Fully Routed
+---------------------------------------------------------------------------------------------------------------------------------------------
+
+Report DRC
+
+Table of Contents
+-----------------
+1. REPORT SUMMARY
+2. REPORT DETAILS
+
+1. REPORT SUMMARY
+-----------------
+            Netlist: netlist
+          Floorplan: design_1
+      Design limits: <entire design considered>
+           Ruledeck: default
+             Max checks: <unlimited>
+             Checks found: 69
++-----------+----------+----------------------------+--------+
+| Rule      | Severity | Description                | Checks |
++-----------+----------+----------------------------+--------+
+| CHECK-3   | Warning  | Report rule limit reached  | 2      |
+| PDRC-138  | Warning  | SLICE_PairEqSame_D6D5_WARN | 24     |
+| PDRC-146  | Warning  | SLICE_PairEqSame_D6D5_WARN | 2      |
+| REQP-1839 | Warning  | RAMB36 async control check | 20     |
+| REQP-1840 | Warning  | RAMB18 async control check | 20     |
+| ZPS7-1    | Warning  | PS7 block required         | 1      |
++-----------+----------+----------------------------+--------+
+
+2. REPORT DETAILS
+-----------------
+CHECK-3#1 Warning
+Report rule limit reached  
+REQP-1839 rule limit reached: 20 violations have been found.
+Related violations: <none>
+
+CHECK-3#2 Warning
+Report rule limit reached  
+REQP-1840 rule limit reached: 20 violations have been found.
+Related violations: <none>
+
+PDRC-138#1 Warning
+SLICE_PairEqSame_D6D5_WARN  
+Luts D6LUT and D5LUT in use in site SLICE_X101Y2 with different equations without A6 pin connected to Global Logic High.
+Related violations: <none>
+
+PDRC-138#2 Warning
+SLICE_PairEqSame_D6D5_WARN  
+Luts D6LUT and D5LUT in use in site SLICE_X101Y4 with different equations without A6 pin connected to Global Logic High.
+Related violations: <none>
+
+PDRC-138#3 Warning
+SLICE_PairEqSame_D6D5_WARN  
+Luts D6LUT and D5LUT in use in site SLICE_X101Y82 with different equations without A6 pin connected to Global Logic High.
+Related violations: <none>
+
+PDRC-138#4 Warning
+SLICE_PairEqSame_D6D5_WARN  
+Luts D6LUT and D5LUT in use in site SLICE_X101Y91 with different equations without A6 pin connected to Global Logic High.
+Related violations: <none>
+
+PDRC-138#5 Warning
+SLICE_PairEqSame_D6D5_WARN  
+Luts D6LUT and D5LUT in use in site SLICE_X103Y106 with different equations without A6 pin connected to Global Logic High.
+Related violations: <none>
+
+PDRC-138#6 Warning
+SLICE_PairEqSame_D6D5_WARN  
+Luts D6LUT and D5LUT in use in site SLICE_X103Y54 with different equations without A6 pin connected to Global Logic High.
+Related violations: <none>
+
+PDRC-138#7 Warning
+SLICE_PairEqSame_D6D5_WARN  
+Luts D6LUT and D5LUT in use in site SLICE_X106Y105 with different equations without A6 pin connected to Global Logic High.
+Related violations: <none>
+
+PDRC-138#8 Warning
+SLICE_PairEqSame_D6D5_WARN  
+Luts D6LUT and D5LUT in use in site SLICE_X107Y105 with different equations without A6 pin connected to Global Logic High.
+Related violations: <none>
+
+PDRC-138#9 Warning
+SLICE_PairEqSame_D6D5_WARN  
+Luts D6LUT and D5LUT in use in site SLICE_X27Y3 with different equations without A6 pin connected to Global Logic High.
+Related violations: <none>
+
+PDRC-138#10 Warning
+SLICE_PairEqSame_D6D5_WARN  
+Luts D6LUT and D5LUT in use in site SLICE_X28Y122 with different equations without A6 pin connected to Global Logic High.
+Related violations: <none>
+
+PDRC-138#11 Warning
+SLICE_PairEqSame_D6D5_WARN  
+Luts D6LUT and D5LUT in use in site SLICE_X28Y3 with different equations without A6 pin connected to Global Logic High.
+Related violations: <none>
+
+PDRC-138#12 Warning
+SLICE_PairEqSame_D6D5_WARN  
+Luts D6LUT and D5LUT in use in site SLICE_X29Y122 with different equations without A6 pin connected to Global Logic High.
+Related violations: <none>
+
+PDRC-138#13 Warning
+SLICE_PairEqSame_D6D5_WARN  
+Luts D6LUT and D5LUT in use in site SLICE_X31Y121 with different equations without A6 pin connected to Global Logic High.
+Related violations: <none>
+
+PDRC-138#14 Warning
+SLICE_PairEqSame_D6D5_WARN  
+Luts D6LUT and D5LUT in use in site SLICE_X41Y11 with different equations without A6 pin connected to Global Logic High.
+Related violations: <none>
+
+PDRC-138#15 Warning
+SLICE_PairEqSame_D6D5_WARN  
+Luts D6LUT and D5LUT in use in site SLICE_X43Y110 with different equations without A6 pin connected to Global Logic High.
+Related violations: <none>
+
+PDRC-138#16 Warning
+SLICE_PairEqSame_D6D5_WARN  
+Luts D6LUT and D5LUT in use in site SLICE_X44Y111 with different equations without A6 pin connected to Global Logic High.
+Related violations: <none>
+
+PDRC-138#17 Warning
+SLICE_PairEqSame_D6D5_WARN  
+Luts D6LUT and D5LUT in use in site SLICE_X45Y111 with different equations without A6 pin connected to Global Logic High.
+Related violations: <none>
+
+PDRC-138#18 Warning
+SLICE_PairEqSame_D6D5_WARN  
+Luts D6LUT and D5LUT in use in site SLICE_X70Y6 with different equations without A6 pin connected to Global Logic High.
+Related violations: <none>
+
+PDRC-138#19 Warning
+SLICE_PairEqSame_D6D5_WARN  
+Luts D6LUT and D5LUT in use in site SLICE_X71Y6 with different equations without A6 pin connected to Global Logic High.
+Related violations: <none>
+
+PDRC-138#20 Warning
+SLICE_PairEqSame_D6D5_WARN  
+Luts D6LUT and D5LUT in use in site SLICE_X85Y6 with different equations without A6 pin connected to Global Logic High.
+Related violations: <none>
+
+PDRC-138#21 Warning
+SLICE_PairEqSame_D6D5_WARN  
+Luts D6LUT and D5LUT in use in site SLICE_X99Y2 with different equations without A6 pin connected to Global Logic High.
+Related violations: <none>
+
+PDRC-138#22 Warning
+SLICE_PairEqSame_D6D5_WARN  
+Luts D6LUT and D5LUT in use in site SLICE_X99Y4 with different equations without A6 pin connected to Global Logic High.
+Related violations: <none>
+
+PDRC-138#23 Warning
+SLICE_PairEqSame_D6D5_WARN  
+Luts D6LUT and D5LUT in use in site SLICE_X99Y82 with different equations without A6 pin connected to Global Logic High.
+Related violations: <none>
+
+PDRC-138#24 Warning
+SLICE_PairEqSame_D6D5_WARN  
+Luts D6LUT and D5LUT in use in site SLICE_X99Y88 with different equations without A6 pin connected to Global Logic High.
+Related violations: <none>
+
+PDRC-146#1 Warning
+SLICE_PairEqSame_D6D5_WARN  
+Luts D6LUT and D5LUT in use in site SLICE_X42Y11 with different equations without A6 pin connected to Global Logic High.
+Related violations: <none>
+
+PDRC-146#2 Warning
+SLICE_PairEqSame_D6D5_WARN  
+Luts D6LUT and D5LUT in use in site SLICE_X50Y10 with different equations without A6 pin connected to Global Logic High.
+Related violations: <none>
+
+REQP-1839#1 Warning
+RAMB36 async control check  
+The RAMB36E1 u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_0 has an input control pin u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_0/ADDRARDADDR[10] (net: u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/wr_slot[2]) which is driven by a register (u_mesh/g_tile[3].u_cpu_tile/u_l2/l1_q_cnt_reg[0]) that has an active asychronous set or reset. This may cause corruption of the memory contents and/or read values when the set/reset is asserted and is not analyzed by the default static timing analysis. It is suggested to eliminate the use of a set/reset to registers driving this RAMB pin or else use a synchronous reset in which the assertion of the reset is timed by default.
+Related violations: <none>
+
+REQP-1839#2 Warning
+RAMB36 async control check  
+The RAMB36E1 u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_0 has an input control pin u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_0/ADDRARDADDR[10] (net: u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/wr_slot[2]) which is driven by a register (u_mesh/g_tile[3].u_cpu_tile/u_l2/l1_q_cnt_reg[1]) that has an active asychronous set or reset. This may cause corruption of the memory contents and/or read values when the set/reset is asserted and is not analyzed by the default static timing analysis. It is suggested to eliminate the use of a set/reset to registers driving this RAMB pin or else use a synchronous reset in which the assertion of the reset is timed by default.
+Related violations: <none>
+
+REQP-1839#3 Warning
+RAMB36 async control check  
+The RAMB36E1 u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_0 has an input control pin u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_0/ADDRARDADDR[10] (net: u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/wr_slot[2]) which is driven by a register (u_mesh/g_tile[3].u_cpu_tile/u_l2/rem_q_addr_reg[10]) that has an active asychronous set or reset. This may cause corruption of the memory contents and/or read values when the set/reset is asserted and is not analyzed by the default static timing analysis. It is suggested to eliminate the use of a set/reset to registers driving this RAMB pin or else use a synchronous reset in which the assertion of the reset is timed by default.
+Related violations: <none>
+
+REQP-1839#4 Warning
+RAMB36 async control check  
+The RAMB36E1 u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_0 has an input control pin u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_0/ADDRARDADDR[10] (net: u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/wr_slot[2]) which is driven by a register (u_mesh/g_tile[3].u_cpu_tile/u_l2/rem_q_vld_reg) that has an active asychronous set or reset. This may cause corruption of the memory contents and/or read values when the set/reset is asserted and is not analyzed by the default static timing analysis. It is suggested to eliminate the use of a set/reset to registers driving this RAMB pin or else use a synchronous reset in which the assertion of the reset is timed by default.
+Related violations: <none>
+
+REQP-1839#5 Warning
+RAMB36 async control check  
+The RAMB36E1 u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_0 has an input control pin u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_0/ADDRARDADDR[10] (net: u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/wr_slot[2]) which is driven by a register (u_mesh/g_tile[3].u_cpu_tile/u_l2/rr_ptr_reg[0]) that has an active asychronous set or reset. This may cause corruption of the memory contents and/or read values when the set/reset is asserted and is not analyzed by the default static timing analysis. It is suggested to eliminate the use of a set/reset to registers driving this RAMB pin or else use a synchronous reset in which the assertion of the reset is timed by default.
+Related violations: <none>
+
+REQP-1839#6 Warning
+RAMB36 async control check  
+The RAMB36E1 u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_0 has an input control pin u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_0/ADDRARDADDR[10] (net: u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/wr_slot[2]) which is driven by a register (u_mesh/g_tile[3].u_cpu_tile/u_l2/rr_ptr_reg[1]) that has an active asychronous set or reset. This may cause corruption of the memory contents and/or read values when the set/reset is asserted and is not analyzed by the default static timing analysis. It is suggested to eliminate the use of a set/reset to registers driving this RAMB pin or else use a synchronous reset in which the assertion of the reset is timed by default.
+Related violations: <none>
+
+REQP-1839#7 Warning
+RAMB36 async control check  
+The RAMB36E1 u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_0 has an input control pin u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_0/ADDRARDADDR[10] (net: u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/wr_slot[2]) which is driven by a register (u_mesh/g_tile[3].u_cpu_tile/u_l2/tap_q_addr_reg[10]) that has an active asychronous set or reset. This may cause corruption of the memory contents and/or read values when the set/reset is asserted and is not analyzed by the default static timing analysis. It is suggested to eliminate the use of a set/reset to registers driving this RAMB pin or else use a synchronous reset in which the assertion of the reset is timed by default.
+Related violations: <none>
+
+REQP-1839#8 Warning
+RAMB36 async control check  
+The RAMB36E1 u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_0 has an input control pin u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_0/ADDRARDADDR[10] (net: u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/wr_slot[2]) which is driven by a register (u_mesh/g_tile[3].u_cpu_tile/u_l2/tap_q_vld_reg) that has an active asychronous set or reset. This may cause corruption of the memory contents and/or read values when the set/reset is asserted and is not analyzed by the default static timing analysis. It is suggested to eliminate the use of a set/reset to registers driving this RAMB pin or else use a synchronous reset in which the assertion of the reset is timed by default.
+Related violations: <none>
+
+REQP-1839#9 Warning
+RAMB36 async control check  
+The RAMB36E1 u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_0 has an input control pin u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_0/ADDRARDADDR[8] (net: u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/wr_slot[0]) which is driven by a register (u_mesh/g_tile[3].u_cpu_tile/u_l2/l1_q_cnt_reg[1]) that has an active asychronous set or reset. This may cause corruption of the memory contents and/or read values when the set/reset is asserted and is not analyzed by the default static timing analysis. It is suggested to eliminate the use of a set/reset to registers driving this RAMB pin or else use a synchronous reset in which the assertion of the reset is timed by default.
+Related violations: <none>
+
+REQP-1839#10 Warning
+RAMB36 async control check  
+The RAMB36E1 u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_0 has an input control pin u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_0/ADDRARDADDR[8] (net: u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/wr_slot[0]) which is driven by a register (u_mesh/g_tile[3].u_cpu_tile/u_l2/rem_q_addr_reg[8]) that has an active asychronous set or reset. This may cause corruption of the memory contents and/or read values when the set/reset is asserted and is not analyzed by the default static timing analysis. It is suggested to eliminate the use of a set/reset to registers driving this RAMB pin or else use a synchronous reset in which the assertion of the reset is timed by default.
+Related violations: <none>
+
+REQP-1839#11 Warning
+RAMB36 async control check  
+The RAMB36E1 u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_0 has an input control pin u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_0/ADDRARDADDR[8] (net: u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/wr_slot[0]) which is driven by a register (u_mesh/g_tile[3].u_cpu_tile/u_l2/rr_ptr_reg[0]) that has an active asychronous set or reset. This may cause corruption of the memory contents and/or read values when the set/reset is asserted and is not analyzed by the default static timing analysis. It is suggested to eliminate the use of a set/reset to registers driving this RAMB pin or else use a synchronous reset in which the assertion of the reset is timed by default.
+Related violations: <none>
+
+REQP-1839#12 Warning
+RAMB36 async control check  
+The RAMB36E1 u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_0 has an input control pin u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_0/ADDRARDADDR[8] (net: u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/wr_slot[0]) which is driven by a register (u_mesh/g_tile[3].u_cpu_tile/u_l2/rr_ptr_reg[1]) that has an active asychronous set or reset. This may cause corruption of the memory contents and/or read values when the set/reset is asserted and is not analyzed by the default static timing analysis. It is suggested to eliminate the use of a set/reset to registers driving this RAMB pin or else use a synchronous reset in which the assertion of the reset is timed by default.
+Related violations: <none>
+
+REQP-1839#13 Warning
+RAMB36 async control check  
+The RAMB36E1 u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_0 has an input control pin u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_0/ADDRARDADDR[9] (net: u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/wr_slot[1]) which is driven by a register (u_mesh/g_tile[3].u_cpu_tile/u_l2/l1_q_cnt_reg[0]) that has an active asychronous set or reset. This may cause corruption of the memory contents and/or read values when the set/reset is asserted and is not analyzed by the default static timing analysis. It is suggested to eliminate the use of a set/reset to registers driving this RAMB pin or else use a synchronous reset in which the assertion of the reset is timed by default.
+Related violations: <none>
+
+REQP-1839#14 Warning
+RAMB36 async control check  
+The RAMB36E1 u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_0 has an input control pin u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_0/ADDRARDADDR[9] (net: u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/wr_slot[1]) which is driven by a register (u_mesh/g_tile[3].u_cpu_tile/u_l2/l1_q_cnt_reg[1]) that has an active asychronous set or reset. This may cause corruption of the memory contents and/or read values when the set/reset is asserted and is not analyzed by the default static timing analysis. It is suggested to eliminate the use of a set/reset to registers driving this RAMB pin or else use a synchronous reset in which the assertion of the reset is timed by default.
+Related violations: <none>
+
+REQP-1839#15 Warning
+RAMB36 async control check  
+The RAMB36E1 u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_0 has an input control pin u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_0/ADDRARDADDR[9] (net: u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/wr_slot[1]) which is driven by a register (u_mesh/g_tile[3].u_cpu_tile/u_l2/rem_q_addr_reg[9]) that has an active asychronous set or reset. This may cause corruption of the memory contents and/or read values when the set/reset is asserted and is not analyzed by the default static timing analysis. It is suggested to eliminate the use of a set/reset to registers driving this RAMB pin or else use a synchronous reset in which the assertion of the reset is timed by default.
+Related violations: <none>
+
+REQP-1839#16 Warning
+RAMB36 async control check  
+The RAMB36E1 u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_0 has an input control pin u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_0/ADDRARDADDR[9] (net: u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/wr_slot[1]) which is driven by a register (u_mesh/g_tile[3].u_cpu_tile/u_l2/rem_q_vld_reg) that has an active asychronous set or reset. This may cause corruption of the memory contents and/or read values when the set/reset is asserted and is not analyzed by the default static timing analysis. It is suggested to eliminate the use of a set/reset to registers driving this RAMB pin or else use a synchronous reset in which the assertion of the reset is timed by default.
+Related violations: <none>
+
+REQP-1839#17 Warning
+RAMB36 async control check  
+The RAMB36E1 u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_0 has an input control pin u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_0/ADDRARDADDR[9] (net: u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/wr_slot[1]) which is driven by a register (u_mesh/g_tile[3].u_cpu_tile/u_l2/rr_ptr_reg[0]) that has an active asychronous set or reset. This may cause corruption of the memory contents and/or read values when the set/reset is asserted and is not analyzed by the default static timing analysis. It is suggested to eliminate the use of a set/reset to registers driving this RAMB pin or else use a synchronous reset in which the assertion of the reset is timed by default.
+Related violations: <none>
+
+REQP-1839#18 Warning
+RAMB36 async control check  
+The RAMB36E1 u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_0 has an input control pin u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_0/ADDRARDADDR[9] (net: u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/wr_slot[1]) which is driven by a register (u_mesh/g_tile[3].u_cpu_tile/u_l2/rr_ptr_reg[1]) that has an active asychronous set or reset. This may cause corruption of the memory contents and/or read values when the set/reset is asserted and is not analyzed by the default static timing analysis. It is suggested to eliminate the use of a set/reset to registers driving this RAMB pin or else use a synchronous reset in which the assertion of the reset is timed by default.
+Related violations: <none>
+
+REQP-1839#19 Warning
+RAMB36 async control check  
+The RAMB36E1 u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_0 has an input control pin u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_0/ADDRARDADDR[9] (net: u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/wr_slot[1]) which is driven by a register (u_mesh/g_tile[3].u_cpu_tile/u_l2/tap_q_addr_reg[9]) that has an active asychronous set or reset. This may cause corruption of the memory contents and/or read values when the set/reset is asserted and is not analyzed by the default static timing analysis. It is suggested to eliminate the use of a set/reset to registers driving this RAMB pin or else use a synchronous reset in which the assertion of the reset is timed by default.
+Related violations: <none>
+
+REQP-1839#20 Warning
+RAMB36 async control check  
+The RAMB36E1 u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_0 has an input control pin u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_0/ADDRARDADDR[9] (net: u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/wr_slot[1]) which is driven by a register (u_mesh/g_tile[3].u_cpu_tile/u_l2/tap_q_vld_reg) that has an active asychronous set or reset. This may cause corruption of the memory contents and/or read values when the set/reset is asserted and is not analyzed by the default static timing analysis. It is suggested to eliminate the use of a set/reset to registers driving this RAMB pin or else use a synchronous reset in which the assertion of the reset is timed by default.
+Related violations: <none>
+
+REQP-1840#1 Warning
+RAMB18 async control check  
+The RAMB18E1 u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_7 has an input control pin u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_7/ADDRARDADDR[7] (net: u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/wr_slot[0]) which is driven by a register (u_mesh/g_tile[3].u_cpu_tile/u_l2/l1_q_cnt_reg[1]) that has an active asychronous set or reset. This may cause corruption of the memory contents and/or read values when the set/reset is asserted and is not analyzed by the default static timing analysis. It is suggested to eliminate the use of a set/reset to registers driving this RAMB pin or else use a synchronous reset in which the assertion of the reset is timed by default.
+Related violations: <none>
+
+REQP-1840#2 Warning
+RAMB18 async control check  
+The RAMB18E1 u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_7 has an input control pin u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_7/ADDRARDADDR[7] (net: u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/wr_slot[0]) which is driven by a register (u_mesh/g_tile[3].u_cpu_tile/u_l2/rem_q_addr_reg[8]) that has an active asychronous set or reset. This may cause corruption of the memory contents and/or read values when the set/reset is asserted and is not analyzed by the default static timing analysis. It is suggested to eliminate the use of a set/reset to registers driving this RAMB pin or else use a synchronous reset in which the assertion of the reset is timed by default.
+Related violations: <none>
+
+REQP-1840#3 Warning
+RAMB18 async control check  
+The RAMB18E1 u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_7 has an input control pin u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_7/ADDRARDADDR[7] (net: u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/wr_slot[0]) which is driven by a register (u_mesh/g_tile[3].u_cpu_tile/u_l2/rr_ptr_reg[0]) that has an active asychronous set or reset. This may cause corruption of the memory contents and/or read values when the set/reset is asserted and is not analyzed by the default static timing analysis. It is suggested to eliminate the use of a set/reset to registers driving this RAMB pin or else use a synchronous reset in which the assertion of the reset is timed by default.
+Related violations: <none>
+
+REQP-1840#4 Warning
+RAMB18 async control check  
+The RAMB18E1 u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_7 has an input control pin u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_7/ADDRARDADDR[7] (net: u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/wr_slot[0]) which is driven by a register (u_mesh/g_tile[3].u_cpu_tile/u_l2/rr_ptr_reg[1]) that has an active asychronous set or reset. This may cause corruption of the memory contents and/or read values when the set/reset is asserted and is not analyzed by the default static timing analysis. It is suggested to eliminate the use of a set/reset to registers driving this RAMB pin or else use a synchronous reset in which the assertion of the reset is timed by default.
+Related violations: <none>
+
+REQP-1840#5 Warning
+RAMB18 async control check  
+The RAMB18E1 u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_7 has an input control pin u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_7/ADDRARDADDR[8] (net: u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/wr_slot[1]) which is driven by a register (u_mesh/g_tile[3].u_cpu_tile/u_l2/l1_q_cnt_reg[0]) that has an active asychronous set or reset. This may cause corruption of the memory contents and/or read values when the set/reset is asserted and is not analyzed by the default static timing analysis. It is suggested to eliminate the use of a set/reset to registers driving this RAMB pin or else use a synchronous reset in which the assertion of the reset is timed by default.
+Related violations: <none>
+
+REQP-1840#6 Warning
+RAMB18 async control check  
+The RAMB18E1 u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_7 has an input control pin u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_7/ADDRARDADDR[8] (net: u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/wr_slot[1]) which is driven by a register (u_mesh/g_tile[3].u_cpu_tile/u_l2/l1_q_cnt_reg[1]) that has an active asychronous set or reset. This may cause corruption of the memory contents and/or read values when the set/reset is asserted and is not analyzed by the default static timing analysis. It is suggested to eliminate the use of a set/reset to registers driving this RAMB pin or else use a synchronous reset in which the assertion of the reset is timed by default.
+Related violations: <none>
+
+REQP-1840#7 Warning
+RAMB18 async control check  
+The RAMB18E1 u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_7 has an input control pin u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_7/ADDRARDADDR[8] (net: u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/wr_slot[1]) which is driven by a register (u_mesh/g_tile[3].u_cpu_tile/u_l2/rem_q_addr_reg[9]) that has an active asychronous set or reset. This may cause corruption of the memory contents and/or read values when the set/reset is asserted and is not analyzed by the default static timing analysis. It is suggested to eliminate the use of a set/reset to registers driving this RAMB pin or else use a synchronous reset in which the assertion of the reset is timed by default.
+Related violations: <none>
+
+REQP-1840#8 Warning
+RAMB18 async control check  
+The RAMB18E1 u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_7 has an input control pin u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_7/ADDRARDADDR[8] (net: u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/wr_slot[1]) which is driven by a register (u_mesh/g_tile[3].u_cpu_tile/u_l2/rem_q_vld_reg) that has an active asychronous set or reset. This may cause corruption of the memory contents and/or read values when the set/reset is asserted and is not analyzed by the default static timing analysis. It is suggested to eliminate the use of a set/reset to registers driving this RAMB pin or else use a synchronous reset in which the assertion of the reset is timed by default.
+Related violations: <none>
+
+REQP-1840#9 Warning
+RAMB18 async control check  
+The RAMB18E1 u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_7 has an input control pin u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_7/ADDRARDADDR[8] (net: u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/wr_slot[1]) which is driven by a register (u_mesh/g_tile[3].u_cpu_tile/u_l2/rr_ptr_reg[0]) that has an active asychronous set or reset. This may cause corruption of the memory contents and/or read values when the set/reset is asserted and is not analyzed by the default static timing analysis. It is suggested to eliminate the use of a set/reset to registers driving this RAMB pin or else use a synchronous reset in which the assertion of the reset is timed by default.
+Related violations: <none>
+
+REQP-1840#10 Warning
+RAMB18 async control check  
+The RAMB18E1 u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_7 has an input control pin u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_7/ADDRARDADDR[8] (net: u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/wr_slot[1]) which is driven by a register (u_mesh/g_tile[3].u_cpu_tile/u_l2/rr_ptr_reg[1]) that has an active asychronous set or reset. This may cause corruption of the memory contents and/or read values when the set/reset is asserted and is not analyzed by the default static timing analysis. It is suggested to eliminate the use of a set/reset to registers driving this RAMB pin or else use a synchronous reset in which the assertion of the reset is timed by default.
+Related violations: <none>
+
+REQP-1840#11 Warning
+RAMB18 async control check  
+The RAMB18E1 u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_7 has an input control pin u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_7/ADDRARDADDR[8] (net: u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/wr_slot[1]) which is driven by a register (u_mesh/g_tile[3].u_cpu_tile/u_l2/tap_q_addr_reg[9]) that has an active asychronous set or reset. This may cause corruption of the memory contents and/or read values when the set/reset is asserted and is not analyzed by the default static timing analysis. It is suggested to eliminate the use of a set/reset to registers driving this RAMB pin or else use a synchronous reset in which the assertion of the reset is timed by default.
+Related violations: <none>
+
+REQP-1840#12 Warning
+RAMB18 async control check  
+The RAMB18E1 u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_7 has an input control pin u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_7/ADDRARDADDR[8] (net: u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/wr_slot[1]) which is driven by a register (u_mesh/g_tile[3].u_cpu_tile/u_l2/tap_q_vld_reg) that has an active asychronous set or reset. This may cause corruption of the memory contents and/or read values when the set/reset is asserted and is not analyzed by the default static timing analysis. It is suggested to eliminate the use of a set/reset to registers driving this RAMB pin or else use a synchronous reset in which the assertion of the reset is timed by default.
+Related violations: <none>
+
+REQP-1840#13 Warning
+RAMB18 async control check  
+The RAMB18E1 u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_7 has an input control pin u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_7/ADDRARDADDR[9] (net: u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/wr_slot[2]) which is driven by a register (u_mesh/g_tile[3].u_cpu_tile/u_l2/l1_q_cnt_reg[0]) that has an active asychronous set or reset. This may cause corruption of the memory contents and/or read values when the set/reset is asserted and is not analyzed by the default static timing analysis. It is suggested to eliminate the use of a set/reset to registers driving this RAMB pin or else use a synchronous reset in which the assertion of the reset is timed by default.
+Related violations: <none>
+
+REQP-1840#14 Warning
+RAMB18 async control check  
+The RAMB18E1 u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_7 has an input control pin u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_7/ADDRARDADDR[9] (net: u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/wr_slot[2]) which is driven by a register (u_mesh/g_tile[3].u_cpu_tile/u_l2/l1_q_cnt_reg[1]) that has an active asychronous set or reset. This may cause corruption of the memory contents and/or read values when the set/reset is asserted and is not analyzed by the default static timing analysis. It is suggested to eliminate the use of a set/reset to registers driving this RAMB pin or else use a synchronous reset in which the assertion of the reset is timed by default.
+Related violations: <none>
+
+REQP-1840#15 Warning
+RAMB18 async control check  
+The RAMB18E1 u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_7 has an input control pin u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_7/ADDRARDADDR[9] (net: u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/wr_slot[2]) which is driven by a register (u_mesh/g_tile[3].u_cpu_tile/u_l2/rem_q_addr_reg[10]) that has an active asychronous set or reset. This may cause corruption of the memory contents and/or read values when the set/reset is asserted and is not analyzed by the default static timing analysis. It is suggested to eliminate the use of a set/reset to registers driving this RAMB pin or else use a synchronous reset in which the assertion of the reset is timed by default.
+Related violations: <none>
+
+REQP-1840#16 Warning
+RAMB18 async control check  
+The RAMB18E1 u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_7 has an input control pin u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_7/ADDRARDADDR[9] (net: u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/wr_slot[2]) which is driven by a register (u_mesh/g_tile[3].u_cpu_tile/u_l2/rem_q_vld_reg) that has an active asychronous set or reset. This may cause corruption of the memory contents and/or read values when the set/reset is asserted and is not analyzed by the default static timing analysis. It is suggested to eliminate the use of a set/reset to registers driving this RAMB pin or else use a synchronous reset in which the assertion of the reset is timed by default.
+Related violations: <none>
+
+REQP-1840#17 Warning
+RAMB18 async control check  
+The RAMB18E1 u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_7 has an input control pin u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_7/ADDRARDADDR[9] (net: u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/wr_slot[2]) which is driven by a register (u_mesh/g_tile[3].u_cpu_tile/u_l2/rr_ptr_reg[0]) that has an active asychronous set or reset. This may cause corruption of the memory contents and/or read values when the set/reset is asserted and is not analyzed by the default static timing analysis. It is suggested to eliminate the use of a set/reset to registers driving this RAMB pin or else use a synchronous reset in which the assertion of the reset is timed by default.
+Related violations: <none>
+
+REQP-1840#18 Warning
+RAMB18 async control check  
+The RAMB18E1 u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_7 has an input control pin u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_7/ADDRARDADDR[9] (net: u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/wr_slot[2]) which is driven by a register (u_mesh/g_tile[3].u_cpu_tile/u_l2/rr_ptr_reg[1]) that has an active asychronous set or reset. This may cause corruption of the memory contents and/or read values when the set/reset is asserted and is not analyzed by the default static timing analysis. It is suggested to eliminate the use of a set/reset to registers driving this RAMB pin or else use a synchronous reset in which the assertion of the reset is timed by default.
+Related violations: <none>
+
+REQP-1840#19 Warning
+RAMB18 async control check  
+The RAMB18E1 u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_7 has an input control pin u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_7/ADDRARDADDR[9] (net: u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/wr_slot[2]) which is driven by a register (u_mesh/g_tile[3].u_cpu_tile/u_l2/tap_q_addr_reg[10]) that has an active asychronous set or reset. This may cause corruption of the memory contents and/or read values when the set/reset is asserted and is not analyzed by the default static timing analysis. It is suggested to eliminate the use of a set/reset to registers driving this RAMB pin or else use a synchronous reset in which the assertion of the reset is timed by default.
+Related violations: <none>
+
+REQP-1840#20 Warning
+RAMB18 async control check  
+The RAMB18E1 u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_7 has an input control pin u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/way_data_reg_7/ADDRARDADDR[9] (net: u_mesh/g_tile[3].u_cpu_tile/u_l2/u_bank/wr_slot[2]) which is driven by a register (u_mesh/g_tile[3].u_cpu_tile/u_l2/tap_q_vld_reg) that has an active asychronous set or reset. This may cause corruption of the memory contents and/or read values when the set/reset is asserted and is not analyzed by the default static timing analysis. It is suggested to eliminate the use of a set/reset to registers driving this RAMB pin or else use a synchronous reset in which the assertion of the reset is timed by default.
+Related violations: <none>
+
+ZPS7-1#1 Warning
+PS7 block required  
+The PS7 cell must be used in this Zynq design in order to enable correct default configuration.
+Related violations: <none>
+
+
