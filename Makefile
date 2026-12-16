@@ -23,7 +23,7 @@ FORMAL_SRCS := \
 	formal/l1_dir_2x2_props.sv \
 	formal/router_atomicity_props.sv
 
-.PHONY: all audit sim sim_fpga vivado_sim cocotb formal formal_portfolio formal_z3 synth synth_vivado test clean
+.PHONY: all audit sim sim_fpga vivado_sim cocotb independent independent_seeds formal formal_portfolio formal_z3 synth synth_vivado test clean
 
 all: audit test
 
@@ -46,6 +46,12 @@ vivado_sim:
 
 cocotb:
 	$(MAKE) -C tb/cocotb
+
+independent:
+	$(MAKE) -C tb/independent run
+
+independent_seeds:
+	$(MAKE) -C tb/independent seeds N=$(N)
 
 formal:
 	sby -f formal/mesh_2x2.sby

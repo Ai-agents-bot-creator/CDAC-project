@@ -43,6 +43,7 @@ module l2_ctrl import tile_pkg::*; #(
   output logic                        victim_valid,
   output logic                        victim_dirty,
   output logic [L2_ADDR_TAG_W-1:0]    victim_tag,
+  output logic [ADDR_W-1:0]           victim_addr,
   output logic [LINE_BITS-1:0]        victim_data
 );
   localparam int ARB_DEPTH = 4;
@@ -217,6 +218,7 @@ module l2_ctrl import tile_pkg::*; #(
     .victim_data  (victim_data),
     .victim_dirty (victim_dirty),
     .victim_tag   (victim_tag),
+    .victim_addr  (victim_addr),
     .victim_valid (victim_valid)
   );
 

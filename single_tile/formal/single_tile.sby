@@ -1,0 +1,63 @@
+[tasks]
+bmc_1x1
+prove_l1_hs
+cover_1x1
+
+[options]
+bmc_1x1:
+mode bmc
+depth 32
+
+prove_l1_hs:
+mode prove
+depth 16
+
+cover_1x1:
+mode cover
+depth 48
+
+[engines]
+smtbmc z3
+
+[script]
+read -sv -DFORMAL rtl/tile_pkg.sv
+read -sv -DFORMAL rtl/reset_sync.sv
+read -sv -DFORMAL rtl/core_proc.sv
+read -sv -DFORMAL rtl/l2_bank.sv
+read -sv -DFORMAL rtl/l2_ctrl.sv
+read -sv -DFORMAL rtl/l2_mem_adapter.sv
+read -sv -DFORMAL rtl/l1_mesi_ctrl.sv
+read -sv -DFORMAL rtl/dir_ctrl.sv
+read -sv -DFORMAL rtl/home_decode.sv
+read -sv -DFORMAL rtl/intra_tile_mux.sv
+read -sv -DFORMAL rtl/nic.sv
+read -sv -DFORMAL rtl/router.sv
+read -sv -DFORMAL rtl/cpu_tile.sv
+read -sv -DFORMAL rtl/fpga_mem.sv
+read -sv -DFORMAL rtl/single_tile_sys.sv
+read -sv -DFORMAL formal/single_tile_props.sv
+read -sv -DFORMAL formal/formal_l1_hs_top.sv
+read -sv -DFORMAL formal/formal_single_tile_top.sv
+prove_l1_hs: prep -top formal_l1_hs_top
+bmc_1x1: prep -top formal_single_tile_top
+cover_1x1: prep -top formal_single_tile_top
+
+[files]
+rtl/tile_pkg.sv
+rtl/reset_sync.sv
+rtl/core_proc.sv
+rtl/l2_bank.sv
+rtl/l2_ctrl.sv
+rtl/l2_mem_adapter.sv
+rtl/l1_mesi_ctrl.sv
+rtl/dir_ctrl.sv
+rtl/home_decode.sv
+rtl/intra_tile_mux.sv
+rtl/nic.sv
+rtl/router.sv
+rtl/cpu_tile.sv
+rtl/fpga_mem.sv
+rtl/single_tile_sys.sv
+formal/single_tile_props.sv
+formal/formal_l1_hs_top.sv
+formal/formal_single_tile_top.sv

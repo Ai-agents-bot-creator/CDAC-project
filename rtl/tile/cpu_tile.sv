@@ -74,7 +74,10 @@ module cpu_tile import tile_pkg::*; #(
   logic              l1_noc_req_ready;
   logic [FLIT_W-1:0] l1_noc_req_flit;
   logic              mux_l1_rsp_valid;
+  logic              mux_l1_rsp_ready;
   logic [FLIT_W-1:0] mux_l1_rsp_flit;
+  logic              l1_rx_oflow, l1_tx_oflow, l1_abort;
+  logic              dir_tx_oflow, adp_ovf, mux_rx_oflow;
 
   l1_mesi_ctrl u_l1 (
     .clk                (clk),
@@ -106,17 +109,18 @@ module cpu_tile import tile_pkg::*; #(
     .noc_req_ready      (l1_noc_req_ready),
     .noc_rsp_valid      (mux_l1_rsp_valid),
     .noc_rsp_flit       (mux_l1_rsp_flit),
+    .noc_rsp_ready      (mux_l1_rsp_ready),
     .mesi_state         (mesi_state),
     .line_addr          (u_word[1]),
     .line_data          (u_line[1]),
     .vic_valid_o        (u_bit[2]),
     .vic_state_o        (u_nib[0]),
     .vic_addr_o         (u_word[2]),
-    .rx_oflow_o         (u_bit[3]),
-    .tx_oflow_o         (u_bit[4]),
+    .rx_oflow_o         (l1_rx_oflow),
+    .tx_oflow_o         (l1_tx_oflow),
     .dispatch_o         (u_bit[5]),
     .rx_msg_o           (u_nib[1]),
-    .abort_o            (u_bit[6])
+    .abort_o            (l1_abort)
   );
 
   // Router (0=LOCAL, 1..4=N/S/E/W)
@@ -278,6 +282,8 @@ module cpu_tile import tile_pkg::*; #(
   logic [LINE_BITS-1:0]   dir_bank_req_wdata;
   logic [LINE_BITS/8-1:0] dir_bank_req_wstrb;
   logic                   dir_bank_rsp_valid;
+  logic                   dir_bank_rsp_ready;
+  logic                   dir_bank_rsp_is_write;
   logic [LINE_BITS-1:0]   dir_bank_rsp_rdata;
   logic [LINE_BITS/8-1:0] dir_bank_rsp_rstrb;
   logic                   dir_bank_rsp_rlast;
@@ -298,6 +304,8 @@ module cpu_tile import tile_pkg::*; #(
     .bank_req_wstrb     (dir_bank_req_wstrb),
     .bank_req_source    (u_src[3:2]),
     .bank_rsp_valid     (dir_bank_rsp_valid),
+    .bank_rsp_ready     (dir_bank_rsp_ready),
+    .bank_rsp_is_write  (dir_bank_rsp_is_write),
     .bank_rsp_rdata     (dir_bank_rsp_rdata),
     .bank_rsp_rstrb     (dir_bank_rsp_rstrb),
     .bank_rsp_rlast     (dir_bank_rsp_rlast),
@@ -316,7 +324,7 @@ module cpu_tile import tile_pkg::*; #(
     .rx_msg_o           (u_nib[3]),
     .rx_src_o           (u_tile[2]),
     .rx_oflow_o         (dir_rx_oflow),
-    .tx_oflow_o         (u_bit[12]),
+    .tx_oflow_o         (dir_tx_oflow),
     .dtr_busy           (u_bit[13]),
     .valid_o            (dir_valid),
     .dir_probe_idx      (5'd0),
@@ -337,6 +345,7 @@ module cpu_tile import tile_pkg::*; #(
   logic [LINE_BITS-1:0]     l2_tap_req_wdata;
   logic                     l2_victim_valid, l2_victim_dirty;
   logic [L2_ADDR_TAG_W-1:0] l2_victim_tag;
+  logic [ADDR_W-1:0]        l2_victim_addr;
   logic [LINE_BITS-1:0]     l2_victim_data;
 
   l2_ctrl u_l2 (
@@ -377,6 +386,7 @@ module cpu_tile import tile_pkg::*; #(
     .victim_valid   (l2_victim_valid),
     .victim_dirty   (l2_victim_dirty),
     .victim_tag     (l2_victim_tag),
+    .victim_addr    (l2_victim_addr),
     .victim_data    (l2_victim_data)
   );
 
@@ -390,6 +400,8 @@ module cpu_tile import tile_pkg::*; #(
     .dir_req_wdata    (dir_bank_req_wdata),
     .dir_req_wstrb    (dir_bank_req_wstrb),
     .dir_rsp_valid    (dir_bank_rsp_valid),
+    .dir_rsp_ready    (dir_bank_rsp_ready),
+    .dir_rsp_is_write (dir_bank_rsp_is_write),
     .dir_rsp_rdata    (dir_bank_rsp_rdata),
     .dir_rsp_rstrb    (dir_bank_rsp_rstrb),
     .dir_rsp_rlast    (dir_bank_rsp_rlast),
@@ -412,6 +424,7 @@ module cpu_tile import tile_pkg::*; #(
     .victim_valid     (l2_victim_valid),
     .victim_dirty     (l2_victim_dirty),
     .victim_tag       (l2_victim_tag),
+    .victim_addr      (l2_victim_addr),
     .victim_data      (l2_victim_data),
     .mem_rd           (mem_rd),
     .mem_wr           (mem_wr),
@@ -419,7 +432,7 @@ module cpu_tile import tile_pkg::*; #(
     .mem_wdata        (mem_wdata),
     .mem_rdata        (mem_rdata),
     .mem_ready        (mem_ready),
-    .ovf              (u_bit[18])
+    .ovf              (adp_ovf)
   );
 
   // Router LOCAL output -> Mux skid register
@@ -452,7 +465,7 @@ module cpu_tile import tile_pkg::*; #(
     .l1_req_ready  (l1_noc_req_ready),
     .l1_rsp_valid  (mux_l1_rsp_valid),
     .l1_rsp_flit   (mux_l1_rsp_flit),
-    .l1_rsp_ready  (1'b1),
+    .l1_rsp_ready  (mux_l1_rsp_ready),
     .dir_req_valid (mux_dir_req_valid),
     .dir_req_flit  (mux_dir_req_flit),
     .dir_req_ready (1'b1),
@@ -471,11 +484,14 @@ module cpu_tile import tile_pkg::*; #(
     .ovf_dir       (ovf_dir),
     .ovf_nic       (ovf_nic),
     .len_mismatch  (len_mismatch),
-    .rx_oflow      (rx_oflow)
+    .rx_oflow      (mux_rx_oflow)
   );
 
+  assign rx_oflow = mux_rx_oflow | l1_rx_oflow | l1_tx_oflow | l1_abort | dir_tx_oflow | adp_ovf;
+
   logic _unused_ok;
-  assign _unused_ok = &{1'b0, u_bit, u_tile, u_op, u_nib, u_word, u_dword,
+  assign _unused_ok = &{1'b0, u_bit[19], u_bit[17:14], u_bit[11], u_bit[10:7], u_bit[5], u_bit[2:0],
+                        u_tile, u_op, u_nib, u_word, u_dword,
                         u_line, u_src, rt_out_vc[PORT_LOCAL]};
 endmodule
 

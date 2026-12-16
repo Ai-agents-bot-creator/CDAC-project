@@ -135,10 +135,10 @@ module nic import tile_pkg::*; (
   assign tx_push = tx_busy && (tx_cnt[tx_cur_vc] < 3'd4);
 
   always_comb begin
-    if      (tx_cnt[VC_RESP] != 3'd0) tx_vc = VC_RESP;
-    else if (tx_cnt[VC_INV]  != 3'd0) tx_vc = VC_INV;
-    else if (tx_cnt[VC_FWD]  != 3'd0) tx_vc = VC_FWD;
-    else                              tx_vc = VC_REQ;
+    if      ((tx_cnt[VC_RESP] != 3'd0) && (credit[VC_RESP] != CREDIT_W'(0))) tx_vc = VC_RESP;
+    else if ((tx_cnt[VC_INV]  != 3'd0) && (credit[VC_INV]  != CREDIT_W'(0))) tx_vc = VC_INV;
+    else if ((tx_cnt[VC_FWD]  != 3'd0) && (credit[VC_FWD]  != CREDIT_W'(0))) tx_vc = VC_FWD;
+    else                                                                     tx_vc = VC_REQ;
   end
 
   assign tx_flit  = txf[{tx_vc, tx_rd[tx_vc]}];

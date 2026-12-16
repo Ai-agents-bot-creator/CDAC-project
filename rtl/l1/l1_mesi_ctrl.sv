@@ -42,6 +42,7 @@ module l1_mesi_ctrl import tile_pkg::*; (
   input  logic                  noc_req_ready,
   input  logic                  noc_rsp_valid,
   input  logic [FLIT_W-1:0]     noc_rsp_flit,
+  output logic                  noc_rsp_ready,
   // Observability
   output l1_state_t             mesi_state,
   output logic [ADDR_W-1:0]     line_addr,
@@ -115,7 +116,7 @@ module l1_mesi_ctrl import tile_pkg::*; (
   msg_type_t            rx_hdr_msg;
   logic [ADDR_W-1:0]    rx_hdr_addr;
   logic                 rx_hdr_excl;
-  logic [LINE_BITS-1:0] rx_data;
+  logic [447:0]         rx_data;
   logic                 rx_pending;
   msg_type_t            rx_msg;
   logic [ADDR_W-1:0]    rx_addr;
@@ -290,7 +291,11 @@ module l1_mesi_ctrl import tile_pkg::*; (
       if (plru[ca_set][PLRU_BITS-1]) miss_way = plru[ca_set][0] ? WAY_W'(3) : WAY_W'(2);
       else                            miss_way = plru[ca_set][1] ? WAY_W'(1) : WAY_W'(0);
     end
-    rd_slot_b = rx_pending ? {rx_set, rx_way} : {ca_set, (ca_hit ? ca_way : miss_way)};
+  end
+
+  assign rd_slot_b = rx_pending ? {rx_set, rx_way} : {ca_set, (ca_hit ? ca_way : miss_way)};
+
+  always_comb begin
     if (miss_way == cur_way && ca_set == cur_set) begin
       vic_st  = state;
       vic_dat = data_q;
@@ -312,24 +317,34 @@ module l1_mesi_ctrl import tile_pkg::*; (
   assign tx_pop         = tx_advance && ({2'b00, tx_flt} == (tx_len - 6'd1));
   assign tx_free        = 3'(TX_DEPTH) - tx_cnt + (tx_pop ? 3'd1 : 3'd0);
   assign tx_push_ok     = (iss_n != 2'd0) && ({1'b0, iss_n} <= tx_free);
-  assign core_req_ready = is_stable(state) && !core_evict_valid && !rx_pending && (tx_free >= 3'd2);
+  assign noc_rsp_ready  = rx_active || !rx_pending;
+  assign core_req_ready = is_stable(state) && !vic_valid && !core_evict_valid && !rx_pending && (tx_free >= 3'd2);
 
-  wire eff_is_write = core_req_is_write || (core_req_type == CORE_STORE);
-  wire eff_is_flush = core_evict_valid  || (core_req_valid && (core_req_type == CORE_FLUSH));
+  wire eff_is_write  = core_req_is_write || (core_req_type == CORE_STORE);
+  wire core_hs       = core_req_valid && core_req_ready;
+  wire core_flush_hs = core_hs && (core_req_type == CORE_FLUSH);
+  wire core_mem_hs   = core_hs && (core_req_type != CORE_FLUSH);
+  wire rx_beat_accept = noc_rsp_valid && noc_rsp_ready;
 
   // Combinational decision tree
-  logic              want_evict;
-  logic              want_dispatch;
-  logic              want_core;
-  logic              want_data_install;
-  logic              evict_accept;
-  logic              dispatch;
-  logic              core_accept;
-  logic              data_install;
-  logic [ADDR_W-1:0] ca;
+  logic                 want_flush;
+  logic                 want_evict;
+  logic                 want_dispatch;
+  logic                 want_core;
+  logic                 want_data_install;
+  logic                 flush_accept;
+  logic                 evict_accept;
+  logic                 dispatch;
+  logic                 core_accept;
+  logic                 data_install;
+  logic [ADDR_W-1:0]    ca;
+  logic                 flush_is_cur;
+  logic [LINE_BITS-1:0] flush_dat;
 
   always_comb begin
     ca                = line_of(core_req_addr);
+    flush_is_cur      = (ca_set == cur_set) && (ca_way == cur_way);
+    flush_dat         = flush_is_cur ? data_q : ca_way_data;
     iss0_msg          = MSG_RSVD0;
     iss0_addr         = '0;
     iss0_data         = '0;
@@ -340,19 +355,13 @@ module l1_mesi_ctrl import tile_pkg::*; (
     iss1_we           = 1'b0;
     iss1_excl         = 1'b0;
     iss_n             = 2'd0;
+    want_flush        = 1'b0;
     want_evict        = 1'b0;
     want_dispatch     = 1'b0;
     want_core         = 1'b0;
     want_data_install = 1'b0;
 
-    if (eff_is_flush && is_stable(state) && !vic_valid) begin
-      want_evict = 1'b1;
-      case (state)
-        L1_M:       send(MSG_PUTM, addr_q, data_q, 1'b1, 1'b0);
-        L1_E, L1_S: send(MSG_PUTS, addr_q, '0, 1'b0, 1'b0);
-        default: ;
-      endcase
-    end else if (rx_pending) begin
+    if (rx_pending) begin
       want_dispatch = 1'b1;
       case (rx_msg)
         MSG_DATA: begin
@@ -362,26 +371,30 @@ module l1_mesi_ctrl import tile_pkg::*; (
           end
         end
         MSG_FWD_GETS: begin
-          if (state == L1_E && rx_addr == addr_q)
+          if ((state == L1_E || state == L1_EI_A) && rx_addr == addr_q)
             send(MSG_DATAFWD, addr_q, data_q, 1'b0, 1'b0);
-          else if (state == L1_M && rx_addr == addr_q)
+          else if ((state == L1_M || state == L1_MI_A) && rx_addr == addr_q)
             send(MSG_DATAFWD, addr_q, data_q, 1'b1, 1'b0);
           else if (state == L1_S && rx_addr == addr_q)
             send(MSG_DATAFWD, addr_q, data_q, 1'b0, 1'b0);
           else if (rx_other && (rx_st == L1_E || rx_st == L1_M || rx_st == L1_S))
             send(MSG_DATAFWD, rx_addr, rx_way_data, rx_st == L1_M, 1'b0);
+          else if (evict_pend && rx_addr == vic_addr && vic_state == L1_M)
+            send(MSG_DATAFWD, vic_addr, data_q, 1'b1, 1'b0);
           else
             send(MSG_INVACK, rx_addr, '0, 1'b0, 1'b0);
         end
         MSG_FWD_GETM: begin
-          if (state == L1_E && rx_addr == addr_q)
+          if ((state == L1_E || state == L1_EI_A) && rx_addr == addr_q)
             send(MSG_DATAFWD, addr_q, data_q, 1'b0, 1'b0);
-          else if (state == L1_M && rx_addr == addr_q)
+          else if ((state == L1_M || state == L1_MI_A) && rx_addr == addr_q)
             send(MSG_DATAFWD, addr_q, data_q, 1'b1, 1'b0);
           else if (state == L1_S && rx_addr == addr_q)
             send(MSG_DATAFWD, addr_q, data_q, 1'b0, 1'b0);
           else if (rx_other && (rx_st == L1_E || rx_st == L1_M || rx_st == L1_S))
             send(MSG_DATAFWD, rx_addr, rx_way_data, rx_st == L1_M, 1'b0);
+          else if (evict_pend && rx_addr == vic_addr && vic_state == L1_M)
+            send(MSG_DATAFWD, vic_addr, data_q, 1'b1, 1'b0);
           else
             send(MSG_INVACK, rx_addr, '0, 1'b0, 1'b0);
         end
@@ -391,6 +404,12 @@ module l1_mesi_ctrl import tile_pkg::*; (
           else if (rx_other && rx_st == L1_M)
             send(MSG_PUTM, rx_addr, rx_way_data, 1'b1, 1'b0);
           send(MSG_INVACK, rx_addr, '0, 1'b0, 1'b0);
+          // The INV also retires a deferred conflict victim: the release has
+          // already been sent, so re-issue the miss instead of waiting forever.
+          if (evict_pend && rx_addr == vic_addr) begin
+            if (state == L1_IM_D) send(MSG_GETM, addr_q, '0, 1'b0, 1'b0);
+            else                  send(MSG_GETS, addr_q, '0, 1'b0, 1'b0);
+          end
         end
         MSG_PUTACK: begin
           if (evict_pend && rx_addr == vic_addr &&
@@ -401,7 +420,23 @@ module l1_mesi_ctrl import tile_pkg::*; (
         end
         default: ;
       endcase
-    end else if (core_req_valid && (core_req_type != CORE_FLUSH) && is_stable(state)) begin
+    end else if (core_flush_hs && is_stable(state) && !vic_valid) begin
+      want_flush = 1'b1;
+      if (ca_hit) begin
+        case (ca_st)
+          L1_M:       send(MSG_PUTM, ca, flush_dat, 1'b1, 1'b0);
+          L1_E, L1_S: send(MSG_PUTS, ca, '0,        1'b0, 1'b0);
+          default:    ;
+        endcase
+      end
+    end else if (core_evict_valid && is_stable(state) && !vic_valid) begin
+      want_evict = 1'b1;
+      case (state)
+        L1_M:       send(MSG_PUTM, addr_q, data_q, 1'b1, 1'b0);
+        L1_E, L1_S: send(MSG_PUTS, addr_q, '0,     1'b0, 1'b0);
+        default: ;
+      endcase
+    end else if (core_mem_hs) begin
       want_core = 1'b1;
       if (ca_hit) begin
         if ((ca_set == cur_set) && (ca_way == cur_way)) begin
@@ -425,10 +460,11 @@ module l1_mesi_ctrl import tile_pkg::*; (
       end
     end
 
-    // Commit only if any emitted messages fit in TX queue
-    evict_accept = want_evict    && ((iss_n == 2'd0) || tx_push_ok);
-    dispatch     = want_dispatch && ((iss_n == 2'd0) || tx_push_ok);
-    core_accept  = want_core     && ((iss_n == 2'd0) || tx_push_ok);
+    // Commit only if any emitted messages fit in TX queue (inline check avoids UNOPTFLAT loop through tx_push_ok)
+    flush_accept = want_flush    && ({1'b0, iss_n} <= tx_free);
+    evict_accept = want_evict    && ({1'b0, iss_n} <= tx_free);
+    dispatch     = want_dispatch && ({1'b0, iss_n} <= tx_free);
+    core_accept  = want_core     && ({1'b0, iss_n} <= tx_free);
     data_install = want_data_install && dispatch;
   end
 
@@ -472,7 +508,7 @@ module l1_mesi_ctrl import tile_pkg::*; (
     if (ram_we)     way_data_ram[ram_waddr] <= ram_wdata;
     if (tx_data_we) txq_data[tx_wr]         <= iss0_data;
 
-    if (noc_rsp_valid) begin
+    if (rx_beat_accept) begin
       if (!rx_active) begin
         if (noc_rsp_flit[HDR_HEAD] && (noc_rsp_flit[HDR_LEN_HI:HDR_LEN_LO] == 6'd1))
           rx_line <= '0;
@@ -513,9 +549,7 @@ module l1_mesi_ctrl import tile_pkg::*; (
       end
       if (!ca_hit || eff_is_write)
         wdata_q <= core_req_wdata;
-    end else if (evict_accept && is_stable(state) && !vic_valid &&
-                 ((state == L1_I) || (state == L1_S)) &&
-                 core_req_valid && (core_req_type == CORE_FLUSH)) begin
+    end else if (flush_accept && (!ca_hit || (ca_st == L1_I) || (ca_st == L1_S))) begin
       core_rsp_rdata <= '0;
     end
   end
@@ -603,7 +637,7 @@ module l1_mesi_ctrl import tile_pkg::*; (
       end
 
       // RX reassembly
-      if (noc_rsp_valid) begin
+      if (rx_beat_accept) begin
         if (!rx_active) begin
           if (noc_rsp_flit[HDR_HEAD]) begin
             rx_hdr_msg  <= decode_msg(noc_rsp_flit[HDR_MSG_HI:HDR_MSG_LO]);
@@ -654,6 +688,12 @@ module l1_mesi_ctrl import tile_pkg::*; (
               end else if (state == L1_IM_D) begin
                 way_state[cur_set][cur_way] <= l1_state_t'(rx_excl ? L1_M : L1_S);
                 way_dirty[cur_set][cur_way] <= rx_excl;
+                if (!rx_excl) begin
+                  abort_o <= 1'b1;
+`ifndef SYNTHESIS
+                  $error("[L1_DATA_NO_EXCL] tile %0d addr 0x%0h L1_IM_D received DATA without excl", tile_id, rx_addr);
+`endif
+                end
                 core_rsp_valid <= 1'b1;
                 core_rsp_hit   <= 1'b0;
                 core_rsp_ack   <= 1'b1;
@@ -664,6 +704,10 @@ module l1_mesi_ctrl import tile_pkg::*; (
                 end else begin
                   way_state[cur_set][cur_way] <= L1_S;
                   way_dirty[cur_set][cur_way] <= 1'b0;
+                  abort_o <= 1'b1;
+`ifndef SYNTHESIS
+                  $error("[L1_DATA_NO_EXCL] tile %0d addr 0x%0h L1_SM_D received DATA without excl", tile_id, rx_addr);
+`endif
                 end
                 core_rsp_valid <= 1'b1;
                 core_rsp_hit   <= 1'b0;
@@ -699,13 +743,15 @@ module l1_mesi_ctrl import tile_pkg::*; (
               way_state[cur_set][cur_way] <= L1_I;
               way_valid[cur_set][cur_way] <= 1'b0;
               way_dirty[cur_set][cur_way] <= 1'b0;
-            end else if (rx_addr == addr_q && is_miss(state)) begin
-              abort_o <= 1'b1;
+            end else if (rx_addr == addr_q && state == L1_SM_D) begin
+              way_valid[cur_set][cur_way] <= 1'b0;
+              way_dirty[cur_set][cur_way] <= 1'b0;
             end else if (rx_other) begin
               way_state[rx_set][rx_way] <= L1_I;
               way_valid[rx_set][rx_way] <= 1'b0;
               way_dirty[rx_set][rx_way] <= 1'b0;
             end
+            if (evict_pend && rx_addr == vic_addr) evict_pend <= 1'b0;
           end
 
           MSG_PUTACK: begin
@@ -787,29 +833,38 @@ module l1_mesi_ctrl import tile_pkg::*; (
         end
       end
 
-      // Proactive eviction / CORE_FLUSH side effects
+      // CORE_FLUSH (resolved by core_req_addr via ca_set/ca_way)
+      if (flush_accept) begin
+        if (!ca_hit || (ca_st == L1_I)) begin
+          core_rsp_valid <= 1'b1;
+          core_rsp_hit   <= 1'b0;
+          core_rsp_ack   <= 1'b1;
+        end else if (ca_st == L1_S) begin
+          way_state[ca_set][ca_way] <= L1_I;
+          way_valid[ca_set][ca_way] <= 1'b0;
+          way_dirty[ca_set][ca_way] <= 1'b0;
+          core_rsp_valid <= 1'b1;
+          core_rsp_hit   <= 1'b0;
+          core_rsp_ack   <= 1'b1;
+        end else begin
+          cur_set <= ca_set;
+          cur_way <= ca_way;
+          addr_q  <= ca;
+          way_state[ca_set][ca_way] <= (ca_st == L1_E) ? L1_EI_A : L1_MI_A;
+          flush_pend <= 1'b1;
+        end
+      end
+
+      // Proactive eviction via core_evict_valid
       if (evict_accept && is_stable(state) && !vic_valid) begin
-        if (state == L1_I) begin
-          if (core_req_valid && (core_req_type == CORE_FLUSH)) begin
-            core_rsp_valid <= 1'b1;
-            core_rsp_hit   <= 1'b0;
-            core_rsp_ack   <= 1'b1;
-          end
-        end else if (state == L1_S) begin
+        if (state == L1_S) begin
           way_state[cur_set][cur_way] <= L1_I;
           way_valid[cur_set][cur_way] <= 1'b0;
           way_dirty[cur_set][cur_way] <= 1'b0;
-          if (core_req_valid && (core_req_type == CORE_FLUSH)) begin
-            core_rsp_valid <= 1'b1;
-            core_rsp_hit   <= 1'b0;
-            core_rsp_ack   <= 1'b1;
-          end
         end else if (state == L1_E) begin
           way_state[cur_set][cur_way] <= L1_EI_A;
-          if (core_req_valid && (core_req_type == CORE_FLUSH)) flush_pend <= 1'b1;
-        end else begin
+        end else if (state == L1_M) begin
           way_state[cur_set][cur_way] <= L1_MI_A;
-          if (core_req_valid && (core_req_type == CORE_FLUSH)) flush_pend <= 1'b1;
         end
       end
     end
@@ -823,7 +878,7 @@ module l1_mesi_ctrl import tile_pkg::*; (
 
   always_comb begin
     rx_publish = 1'b0;
-    if (noc_rsp_valid) begin
+    if (rx_beat_accept) begin
       if (!rx_active)
         rx_publish = noc_rsp_flit[HDR_HEAD] &&
                      (noc_rsp_flit[HDR_LEN_HI:HDR_LEN_LO] == 6'd1);

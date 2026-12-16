@@ -199,7 +199,7 @@ module intra_tile_mux import tile_pkg::*; #(
   assign dir_rsp_ready = (q_cnt[MSRC_DIR][lane_dir] != QDEPTH_VAL);
   assign nic_rsp_ready = (q_cnt[MSRC_NIC][lane_nic] != QDEPTH_VAL);
 
-  localparam logic [7:0] VC_PRIO = {VC_RESP, VC_INV, VC_FWD, VC_REQ};
+  localparam logic [7:0] VC_PRIO = {VC_REQ, VC_FWD, VC_INV, VC_RESP}; // index 0 = highest: RESP > INV > FWD > REQ
 
   always_comb begin
     for (int v = 0; v < NUM_VCS; v++)

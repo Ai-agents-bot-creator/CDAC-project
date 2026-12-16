@@ -13,6 +13,8 @@ module l2_mem_adapter import tile_pkg::*; (
   input  logic [LINE_BITS-1:0]     dir_req_wdata,
   input  logic [LINE_BITS/8-1:0]   dir_req_wstrb,
   output logic                     dir_rsp_valid,
+  input  logic                     dir_rsp_ready,
+  output logic                     dir_rsp_is_write,
   output logic [LINE_BITS-1:0]     dir_rsp_rdata,
   output logic [LINE_BITS/8-1:0]   dir_rsp_rstrb,
   output logic                     dir_rsp_rlast,
@@ -35,6 +37,7 @@ module l2_mem_adapter import tile_pkg::*; (
   input  logic                     victim_valid,
   input  logic                     victim_dirty,
   input  logic [L2_ADDR_TAG_W-1:0] victim_tag,
+  input  logic [ADDR_W-1:0]        victim_addr,
   input  logic [LINE_BITS-1:0]     victim_data,
   output logic                     mem_rd,
   output logic                     mem_wr,
@@ -94,19 +97,8 @@ module l2_mem_adapter import tile_pkg::*; (
   wire rem_accept = rem_req_valid && rem_req_ready;
   wire tap_accept = tap_req_valid && tap_req_ready;
 
-  function automatic logic [ADDR_W-1:0] victim_addr_of(
-    input logic [L2_ADDR_TAG_W-1:0] vtag,
-    input logic [ADDR_W-1:0]        ctx
-  );
-    logic _unused_ctx;
-    _unused_ctx = |ctx[31:L2_SET_HI+1] | |ctx[L2_SET_LO-1:0];
-    victim_addr_of = {vtag[L2_ADDR_TAG_W-1:L1_SET_W],
-                      ctx[L2_SET_HI:L2_SET_LO],
-                      vtag[L1_SET_W-1:0],
-                      {OFFSET_W{1'b0}}};
-  endfunction
 
-  wire [ADDR_W-1:0] victim_addr = victim_addr_of(victim_tag, bank_accept_addr);
+
 
   logic                 wb_push;
   logic [ADDR_W-1:0]    wb_push_addr;
@@ -133,7 +125,10 @@ module l2_mem_adapter import tile_pkg::*; (
 
   wire q_wdata_ready   = !q_we[q_rd] || (q_wdata_vld_q && (q_wdata_rd_q == q_rd));
 
-  assign rem_req_valid = (state == S_IDLE) && !q_empty && q_wdata_ready;
+  // Keep one write-back slot for the victim of the access in flight: a full
+  // queue must stall the bank, never drop a dirty line.
+  assign rem_req_valid = (state == S_IDLE) && !q_empty && q_wdata_ready &&
+                         !rsp_valid && (wb_cnt < WBCW'(WBDEPTH-1));
   assign rem_req_addr  = q_addr[q_rd];
   assign rem_req_we    = q_we[q_rd];
   assign rem_req_dirty = q_dirty[q_rd];
@@ -151,6 +146,7 @@ module l2_mem_adapter import tile_pkg::*; (
   assign mem_wdata = wb_data[wb_rd];
 
   assign dir_rsp_valid = rsp_valid;
+  assign dir_rsp_is_write = cur_we;
   assign dir_rsp_rdata = rsp_data;
   assign dir_rsp_rstrb = '1;
   assign dir_rsp_rlast = 1'b1;
@@ -190,7 +186,7 @@ module l2_mem_adapter import tile_pkg::*; (
         wb_addr[i] <= '0;
       end
     end else begin
-      rsp_valid     <= 1'b0;
+      if (rsp_valid && dir_rsp_ready) rsp_valid <= 1'b0;
       q_wdata_rd_q  <= q_rd;
       q_wdata_vld_q <= !q_empty && !rem_accept && !(dir_push && (q_wr == q_rd));
 

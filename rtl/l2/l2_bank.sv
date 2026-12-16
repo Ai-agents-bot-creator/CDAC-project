@@ -22,6 +22,7 @@ module l2_bank import tile_pkg::*; (
   output logic [LINE_BITS-1:0]      victim_data,
   output logic                      victim_dirty,
   output logic [L2_ADDR_TAG_W-1:0]  victim_tag,
+  output logic [ADDR_W-1:0]          victim_addr,
   output logic                      victim_valid
 );
   localparam int WAY_W   = $clog2(L2_WAYS); // 2
@@ -38,6 +39,9 @@ module l2_bank import tile_pkg::*; (
   // Line data array: NO reset -> Vivado infers BRAM (READ_FIRST single-port)
   (* ram_style = "block" *)
   logic [LINE_BITS-1:0] way_data [0:L2_LINES-1];
+
+  logic [ADDR_W-OFFSET_W-1:0] victim_laddr;
+  assign victim_addr = {victim_laddr, {OFFSET_W{1'b0}}};
 
   logic busy;
 
@@ -141,6 +145,7 @@ module l2_bank import tile_pkg::*; (
       resp_tag     <= '0;
       victim_dirty <= 1'b0;
       victim_tag   <= '0;
+      victim_laddr <= '0;
       victim_valid <= 1'b0;
       for (int s = 0; s < L2_SETS; s++) begin
         plru[s] <= '0;
@@ -162,6 +167,11 @@ module l2_bank import tile_pkg::*; (
             victim_valid <= 1'b1;
             victim_dirty <= way_dirty_rd[wr_way];
             victim_tag   <= way_tag_rd[wr_way];
+            // Register only the line-address bits: constant bits inside a
+            // registered value are what Synth 8-7137 flags as set/reset.
+            victim_laddr <= {way_tag_rd[wr_way][TAG_W-1:L1_SET_W],
+                             req_addr[HOME_HI:HOME_LO], req_set,
+                             way_tag_rd[wr_way][L1_SET_W-1:0]};
           end else begin
             victim_valid <= 1'b0;
             victim_dirty <= 1'b0;
@@ -173,6 +183,10 @@ module l2_bank import tile_pkg::*; (
           victim_dirty <= 1'b0;
           victim_tag   <= '0;
         end
+      end else begin
+        // One-cycle victim pulse: the adapter must consume it before the next
+        // bank access changes the address context used to rebuild its address.
+        victim_valid <= 1'b0;
       end
     end
   end

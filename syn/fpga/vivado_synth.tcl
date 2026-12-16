@@ -13,6 +13,9 @@
 set script_dir [file dirname [file normalize [info script]]]
 set root_dir   [file normalize [file join $script_dir .. ..]]
 
+# Do not truncate repeated messages: we need the real count per warning ID.
+set_param messaging.defaultLimit 10000
+
 set part    "xc7z020clg484-1"
 set top     "fpga_top"
 set out_dir [file join $root_dir build_zedboard]
@@ -60,4 +63,5 @@ phys_opt_design -directive AggressiveExplore
 report_utilization -hierarchical -file [file join $out_dir post_route_util.rpt]
 report_timing_summary -delay_type min_max -max_paths 10 -file [file join $out_dir post_route_timing.rpt]
 report_drc -file [file join $out_dir post_route_drc.rpt]
+report_methodology -file [file join $out_dir post_route_methodology.rpt]
 write_bitstream -force [file join $out_dir ${top}_zedboard.bit]

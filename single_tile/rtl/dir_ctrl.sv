@@ -24,6 +24,8 @@ module dir_ctrl import tile_pkg::*; #(
   output logic [LINE_BITS/8-1:0]        bank_req_wstrb,
   output bank_src_e                     bank_req_source,
   input  logic                          bank_rsp_valid,
+  input  logic                          bank_rsp_is_write,
+  output logic                          bank_rsp_ready,
   input  logic [LINE_BITS-1:0]          bank_rsp_rdata,
   input  logic [LINE_BITS/8-1:0]        bank_rsp_rstrb,
   input  logic                          bank_rsp_rlast,
@@ -71,6 +73,23 @@ module dir_ctrl import tile_pkg::*; #(
   logic [TILE_ID_W-1:0]  req_tile, req_tile_d;
   logic [1:0]            phase, phase_d;
   logic [TILE_COUNT-1:0] inv_mask, inv_mask_d;
+  // INV & FWD bookkeeping:
+  // - inv_sent_mask: INVs sent during the active transaction
+  // - dup_cnt: per-tile count of released sharers whose INVACK may still be in flight
+  // - fwd_pend_cnt / defer_putack: defer PUTACK until owner consumes FWD_GET*
+  logic [TILE_COUNT-1:0] inv_sent_mask, inv_sent_mask_d;
+  logic [2:0]            dup_cnt      [TILE_COUNT];
+  logic [2:0]            dup_cnt_d    [TILE_COUNT];
+  logic [TILE_COUNT-1:0] dup_mask;
+  logic [1:0]            fwd_pend_cnt      [TILE_COUNT];
+  logic [1:0]            fwd_pend_cnt_d    [TILE_COUNT];
+  logic [TILE_COUNT-1:0] defer_putack,     defer_putack_d;
+  logic [ADDR_W-1:0]     defer_putack_addr   [TILE_COUNT];
+  logic [ADDR_W-1:0]     defer_putack_addr_d [TILE_COUNT];
+  always_comb begin
+    for (int t = 0; t < TILE_COUNT; t++)
+      dup_mask[t] = (dup_cnt[t] != 3'd0);
+  end
   logic                  data_sent, data_sent_d;
   logic                  serving, serving_d;
 
@@ -101,6 +120,15 @@ module dir_ctrl import tile_pkg::*; #(
   logic                  v_inv_sent, v_inv_sent_d;
   logic                  line_dirty, line_dirty_d;
 
+  // Bank response scoreboard: untagged bank port, so a read may only consume
+  // the response when it is the last one outstanding.
+  logic [1:0]            iss_n; // declared before retry_cycle uses it
+  logic [3:0]            bank_pending;
+  logic                  bank_rsp_used;
+  // Responses return in order and each carries its request type.  Only read
+  // data is ever needed by the FSM; write acks and unneeded reads are retired.
+  wire                   bank_rsp_rd   = bank_rsp_valid && !bank_rsp_is_write;
+
   // TX engine
   msg_type_t             txq_msg  [TX_DEPTH];
   logic [TILE_ID_W-1:0]  txq_dst  [TX_DEPTH];
@@ -119,6 +147,20 @@ module dir_ctrl import tile_pkg::*; #(
   logic [TILE_ID_W-1:0]  tx_cur_dst;
   logic [ADDR_W-1:0]     tx_cur_addr;
   logic [LINE_BITS-1:0]  tx_cur_data;
+
+  // TX capacity & retire
+  logic [2:0] tx_free;
+  logic       tx_push_ok;
+  logic       tx_pop;
+
+  assign tx_pop     = tx_busy && ({2'b00, tx_flt} == (tx_len - 6'd1));
+  assign tx_free    = 3'(TX_DEPTH) - tx_cnt + (tx_pop ? 3'd1 : 3'd0);
+  assign tx_push_ok = (iss_n != 2'd0) && ({1'b0, iss_n} <= tx_free);
+  wire                   retry_cycle   = (iss_n != 2'd0) && !({1'b0,iss_n} <= tx_free);
+  // Hold a needed read response until its send fits in the TX queue.
+  assign bank_rsp_ready = bank_rsp_valid &&
+                          (bank_rsp_is_write || !bank_rsp_used ||
+                           (!retry_cycle && (tx_push_ok || (iss_n == 2'd0))));
   logic                  tx_cur_we, tx_cur_excl;
 
   msg_type_t             iss0_msg,  iss1_msg;
@@ -126,7 +168,6 @@ module dir_ctrl import tile_pkg::*; #(
   logic [ADDR_W-1:0]     iss0_addr, iss1_addr;
   logic [LINE_BITS-1:0]  iss0_data, iss1_data;
   logic                  iss0_we, iss1_we, iss0_excl, iss1_excl;
-  logic [1:0]            iss_n;
 
   // Per-VC RX mailboxes (16x512 rxq_data stored in Block RAM)
   msg_type_t             rxq_msg  [4][RXQ_DEPTH];
@@ -346,6 +387,13 @@ module dir_ctrl import tile_pkg::*; #(
     req_tile_d           = req_tile;
     phase_d              = phase;
     inv_mask_d           = inv_mask;
+    inv_sent_mask_d      = inv_sent_mask;
+    defer_putack_d       = defer_putack;
+    for (int t = 0; t < TILE_COUNT; t++) begin
+      dup_cnt_d[t]           = dup_cnt[t];
+      fwd_pend_cnt_d[t]      = fwd_pend_cnt[t];
+      defer_putack_addr_d[t] = defer_putack_addr[t];
+    end
     data_sent_d          = data_sent;
     serving_d            = serving;
     cur_idx_d            = cur_idx;
@@ -367,6 +415,7 @@ module dir_ctrl import tile_pkg::*; #(
     dfw_guard_src_mask_d = dfw_guard_src_mask;
     dfw_dup              = 1'b0;
     pop                  = 1'b0;
+    bank_rsp_used        = 1'b0;
 
     iss0_msg  = MSG_RSVD0; iss0_dst  = '0; iss0_addr = '0; iss0_data = '0; iss0_we = 1'b0; iss0_excl = 1'b0;
     iss1_msg  = MSG_RSVD0; iss1_dst  = '0; iss1_addr = '0; iss1_data = '0; iss1_we = 1'b0; iss1_excl = 1'b0;
@@ -386,7 +435,8 @@ module dir_ctrl import tile_pkg::*; #(
         bank_req_addr   = dline;
         bank_req_source = SRC_REMOTE;
         phase_d         = 2'd1;
-      end else if (bank_rsp_valid) begin
+      end else if (bank_rsp_rd) begin
+        bank_rsp_used = 1'b1;
         send(MSG_DATA, req_tile, dline, bank_rsp_rdata, 1'b0, (pending_op == POP_GETM));
         if (state == DIR_S) sharers_d = sharers | (TILE_COUNT'(1) << req_tile);
         phase_d   = 2'd0;
@@ -407,16 +457,75 @@ module dir_ctrl import tile_pkg::*; #(
               evict_sub_d  = EVICT_NONE;
             end
           end else begin
+            logic [TILE_ID_W-1:0] next_inv_t;
+            logic                 skip_inv_send;
+            next_inv_t    = low_tile(inv_mask);
+            skip_inv_send = rx_item_ready && (h_addr == v_addr) &&
+                            ((h_msg == MSG_PUTS) || (h_msg == MSG_PUTM)) &&
+                            (next_inv_t == h_src);
             if (inv_mask != '0) begin
-              send(MSG_INV, low_tile(inv_mask), v_addr, '0, 1'b0, 1'b0);
+              if (!skip_inv_send)
+                send(MSG_INV, next_inv_t, v_addr, '0, 1'b0, 1'b0);
               inv_mask_d = inv_mask & (inv_mask - TILE_COUNT'(1));
             end
             if (rx_item_ready) begin
-              if (h_addr == v_addr && (h_msg == MSG_INVACK || h_msg == MSG_PUTS)) begin
+              if (h_msg == MSG_INVACK) begin
+                pop = 1'b1;
+                if (dup_mask[h_src]) begin
+                  for (int t = 0; t < TILE_COUNT; t++)
+                    if (TILE_ID_W'(t) == h_src) dup_cnt_d[t] = dup_cnt[t] - 3'd1;
+                end else if (fwd_pend_cnt[h_src] != 2'd0) begin
+                  for (int t = 0; t < TILE_COUNT; t++)
+                    if (TILE_ID_W'(t) == h_src) fwd_pend_cnt_d[t] = fwd_pend_cnt[t] - 2'd1;
+                end else if (h_addr == v_addr) begin
+                  v_sharers_d = v_sharers & ~(TILE_COUNT'(1) << h_src);
+                end
+              end else if (h_msg == MSG_DATAFWD) begin
+                pop = 1'b1;
+                for (int t = 0; t < TILE_COUNT; t++)
+                  if (TILE_ID_W'(t) == h_src && fwd_pend_cnt[t] != 2'd0)
+                    fwd_pend_cnt_d[t] = fwd_pend_cnt[t] - 2'd1;
+              end else if (h_msg == MSG_UNBLOCK) begin
+                pop = 1'b1;
+              end else if (h_addr == v_addr && h_msg == MSG_PUTS) begin
                 pop         = 1'b1;
                 v_sharers_d = v_sharers & ~(TILE_COUNT'(1) << h_src);
+                inv_mask_d  = inv_mask_d & ~(TILE_COUNT'(1) << h_src);
+                if (v_sharers[h_src] && !inv_mask[h_src]) begin
+                  for (int t = 0; t < TILE_COUNT; t++)
+                    if (TILE_ID_W'(t) == h_src && dup_cnt[t] != 3'd7) dup_cnt_d[t] = dup_cnt[t] + 3'd1;
+                end
+                if (fwd_pend_cnt[h_src] != 2'd0) begin
+                  defer_putack_d[h_src] = 1'b1;
+                  for (int t = 0; t < TILE_COUNT; t++)
+                    if (TILE_ID_W'(t) == h_src) defer_putack_addr_d[t] = v_addr;
+                end else begin
+                  send(MSG_PUTACK, h_src, v_addr, '0, 1'b0, 1'b0);
+                end
               end else if (h_addr == v_addr && h_msg == MSG_PUTM) begin
-                pop = 1'b1;
+                pop               = 1'b1;
+                bank_req_valid    = 1'b1;
+                bank_req_is_write = 1'b1;
+                bank_req_dirty    = 1'b1;
+                bank_req_addr     = v_addr;
+                bank_req_wdata    = h_data;
+                bank_req_wstrb    = {LINE_BITS/8{1'b1}};
+                bank_req_source   = SRC_REMOTE;
+                v_dirty_d         = 1'b1;
+                line_dirty_d      = 1'b1;
+                v_sharers_d       = v_sharers & ~(TILE_COUNT'(1) << h_src);
+                inv_mask_d        = inv_mask_d & ~(TILE_COUNT'(1) << h_src);
+                if (v_sharers[h_src] && !inv_mask[h_src]) begin
+                  for (int t = 0; t < TILE_COUNT; t++)
+                    if (TILE_ID_W'(t) == h_src && dup_cnt[t] != 3'd7) dup_cnt_d[t] = dup_cnt[t] + 3'd1;
+                end
+                if (fwd_pend_cnt[h_src] != 2'd0) begin
+                  defer_putack_d[h_src] = 1'b1;
+                  for (int t = 0; t < TILE_COUNT; t++)
+                    if (TILE_ID_W'(t) == h_src) defer_putack_addr_d[t] = v_addr;
+                end else begin
+                  send(MSG_PUTACK, h_src, v_addr, '0, 1'b0, 1'b0);
+                end
               end
             end
           end
@@ -427,7 +536,34 @@ module dir_ctrl import tile_pkg::*; #(
             send(MSG_INV, v_owner, v_addr, '0, 1'b0, 1'b0);
             v_inv_sent_d = 1'b1;
           end else if (rx_item_ready) begin
-            if (h_addr == v_addr && h_src == v_owner && h_msg == MSG_PUTM) begin
+            if (h_msg == MSG_INVACK) begin
+              pop = 1'b1;
+              if (dup_mask[h_src]) begin
+                for (int t = 0; t < TILE_COUNT; t++)
+                  if (TILE_ID_W'(t) == h_src) dup_cnt_d[t] = dup_cnt[t] - 3'd1;
+              end else if (fwd_pend_cnt[h_src] != 2'd0) begin
+                for (int t = 0; t < TILE_COUNT; t++)
+                  if (TILE_ID_W'(t) == h_src) fwd_pend_cnt_d[t] = fwd_pend_cnt[t] - 2'd1;
+              end else if (h_addr == v_addr && h_src == v_owner) begin
+                if (v_dirty) begin
+                  evict_sub_d = EVICT_WRITE_BACK;
+                  phase_d     = 2'd0;
+                end else begin
+                  valid_d      = 1'b0;
+                  line_dirty_d = 1'b0;
+                  state_d      = DIR_MEM_WAIT;
+                  phase_d      = 2'd0;
+                  evict_sub_d  = EVICT_NONE;
+                end
+              end
+            end else if (h_msg == MSG_DATAFWD) begin
+              pop = 1'b1;
+              for (int t = 0; t < TILE_COUNT; t++)
+                if (TILE_ID_W'(t) == h_src && fwd_pend_cnt[t] != 2'd0)
+                  fwd_pend_cnt_d[t] = fwd_pend_cnt[t] - 2'd1;
+            end else if (h_msg == MSG_UNBLOCK) begin
+              pop = 1'b1;
+            end else if (h_addr == v_addr && h_src == v_owner && h_msg == MSG_PUTM) begin
               pop               = 1'b1;
               bank_req_valid    = 1'b1;
               bank_req_is_write = 1'b1;
@@ -438,21 +574,21 @@ module dir_ctrl import tile_pkg::*; #(
               bank_req_source   = SRC_REMOTE;
               v_dirty_d         = 1'b1;
               line_dirty_d      = 1'b1;
-              send(MSG_PUTACK, v_owner, v_addr, '0, 1'b0, 1'b0);
+              if (fwd_pend_cnt[v_owner] != 2'd0) begin
+                defer_putack_d[v_owner] = 1'b1;
+                for (int t = 0; t < TILE_COUNT; t++)
+                  if (TILE_ID_W'(t) == v_owner) defer_putack_addr_d[t] = v_addr;
+              end else begin
+                send(MSG_PUTACK, v_owner, v_addr, '0, 1'b0, 1'b0);
+              end
             end else if (h_addr == v_addr && h_src == v_owner && h_msg == MSG_PUTS) begin
               pop = 1'b1;
-              send(MSG_PUTACK, v_owner, v_addr, '0, 1'b0, 1'b0);
-            end else if (h_addr == v_addr && h_src == v_owner && h_msg == MSG_INVACK) begin
-              pop = 1'b1;
-              if (v_dirty) begin
-                evict_sub_d = EVICT_WRITE_BACK;
-                phase_d     = 2'd0;
+              if (fwd_pend_cnt[v_owner] != 2'd0) begin
+                defer_putack_d[v_owner] = 1'b1;
+                for (int t = 0; t < TILE_COUNT; t++)
+                  if (TILE_ID_W'(t) == v_owner) defer_putack_addr_d[t] = v_addr;
               end else begin
-                valid_d      = 1'b0;
-                line_dirty_d = 1'b0;
-                state_d      = DIR_MEM_WAIT;
-                phase_d      = 2'd0;
-                evict_sub_d  = EVICT_NONE;
+                send(MSG_PUTACK, v_owner, v_addr, '0, 1'b0, 1'b0);
               end
             end
           end
@@ -464,12 +600,32 @@ module dir_ctrl import tile_pkg::*; #(
             bank_req_addr   = v_addr;
             bank_req_source = SRC_REMOTE;
             phase_d         = 2'd1;
-          end else if (bank_rsp_valid) begin
+          end else if (bank_rsp_rd) begin
+            bank_rsp_used = 1'b1;
             valid_d      = 1'b0;
             line_dirty_d = 1'b0;
             state_d      = DIR_MEM_WAIT;
             phase_d      = 2'd0;
             evict_sub_d  = EVICT_NONE;
+          end
+          if (rx_item_ready) begin
+            if (h_msg == MSG_INVACK) begin
+              pop = 1'b1;
+              if (dup_mask[h_src]) begin
+                for (int t = 0; t < TILE_COUNT; t++)
+                  if (TILE_ID_W'(t) == h_src) dup_cnt_d[t] = dup_cnt[t] - 3'd1;
+              end else if (fwd_pend_cnt[h_src] != 2'd0) begin
+                for (int t = 0; t < TILE_COUNT; t++)
+                  if (TILE_ID_W'(t) == h_src) fwd_pend_cnt_d[t] = fwd_pend_cnt[t] - 2'd1;
+              end
+            end else if (h_msg == MSG_DATAFWD) begin
+              pop = 1'b1;
+              for (int t = 0; t < TILE_COUNT; t++)
+                if (TILE_ID_W'(t) == h_src && fwd_pend_cnt[t] != 2'd0)
+                  fwd_pend_cnt_d[t] = fwd_pend_cnt[t] - 2'd1;
+            end else if (h_msg == MSG_UNBLOCK) begin
+              pop = 1'b1;
+            end
           end
         end
 
@@ -486,7 +642,8 @@ module dir_ctrl import tile_pkg::*; #(
         bank_req_addr   = dline;
         bank_req_source = SRC_REMOTE;
         phase_d         = 2'd1;
-      end else if (phase == 2'd1 && bank_rsp_valid) begin
+      end else if (phase == 2'd1 && bank_rsp_rd) begin
+        bank_rsp_used = 1'b1;
         send(MSG_DATA, req_tile, dline, bank_rsp_rdata, 1'b0, 1'b1);
         valid_d     = 1'b1;
         phase_d     = 2'd2;
@@ -500,18 +657,94 @@ module dir_ctrl import tile_pkg::*; #(
         state_d      = (pending_op == POP_GETM) ? DIR_M : DIR_E;
         phase_d      = 2'd0;
         data_sent_d  = 1'b0;
+      end else if (rx_item_ready && h_msg == MSG_INVACK) begin
+        pop = 1'b1;
+        if (dup_mask[h_src]) begin
+          for (int t = 0; t < TILE_COUNT; t++)
+            if (TILE_ID_W'(t) == h_src) dup_cnt_d[t] = dup_cnt[t] - 3'd1;
+        end else if (fwd_pend_cnt[h_src] != 2'd0) begin
+          for (int t = 0; t < TILE_COUNT; t++)
+            if (TILE_ID_W'(t) == h_src) fwd_pend_cnt_d[t] = fwd_pend_cnt[t] - 2'd1;
+        end
+      end else if (rx_item_ready && h_msg == MSG_DATAFWD) begin
+        pop = 1'b1;
+        for (int t = 0; t < TILE_COUNT; t++)
+          if (TILE_ID_W'(t) == h_src && fwd_pend_cnt[t] != 2'd0)
+            fwd_pend_cnt_d[t] = fwd_pend_cnt[t] - 2'd1;
+      end else if (rx_item_ready && h_msg == MSG_UNBLOCK) begin
+        pop = 1'b1;
       end
     end else if (state == DIR_INV_WAIT) begin
+      logic [TILE_ID_W-1:0] next_inv_t;
+      logic                 skip_inv_send;
+      next_inv_t    = low_tile(inv_mask);
+      skip_inv_send = rx_item_ready && (h_addr == dline) &&
+                      ((h_msg == MSG_PUTS) || (h_msg == MSG_PUTM)) &&
+                      (next_inv_t == h_src);
       if (inv_mask != '0) begin
-        send(MSG_INV, low_tile(inv_mask), dline, '0, 1'b0, 1'b0);
+        if (!skip_inv_send) begin
+          send(MSG_INV, next_inv_t, dline, '0, 1'b0, 1'b0);
+          inv_sent_mask_d = inv_sent_mask | (TILE_COUNT'(1) << next_inv_t);
+        end
         inv_mask_d = inv_mask & (inv_mask - TILE_COUNT'(1));
       end
-      if (rx_item_ready) begin
-        if (h_msg == MSG_INVACK || h_msg == MSG_PUTS) begin
-          pop       = 1'b1;
-          sharers_d = sharers & ~(TILE_COUNT'(1) << h_src);
-        end else if (h_msg == MSG_PUTM) begin
+      if (rx_item_ready && h_addr == dline) begin
+        if (h_msg == MSG_INVACK) begin
           pop = 1'b1;
+          if (dup_mask[h_src]) begin
+            for (int t = 0; t < TILE_COUNT; t++)
+              if (TILE_ID_W'(t) == h_src) dup_cnt_d[t] = dup_cnt[t] - 3'd1;
+          end else if (fwd_pend_cnt[h_src] != 2'd0) begin
+            for (int t = 0; t < TILE_COUNT; t++)
+              if (TILE_ID_W'(t) == h_src) fwd_pend_cnt_d[t] = fwd_pend_cnt[t] - 2'd1;
+          end else if (inv_sent_mask[h_src]) begin
+            sharers_d       = sharers & ~(TILE_COUNT'(1) << h_src);
+            inv_sent_mask_d = inv_sent_mask_d & ~(TILE_COUNT'(1) << h_src);
+          end else begin
+`ifndef SYNTHESIS
+            $error("[A_INVACK_UNSOLICITED] INVACK from tile %0d for 0x%0h was never sent an INV", h_src, h_addr);
+`endif
+          end
+        end else if (h_msg == MSG_PUTS) begin
+          pop        = 1'b1;
+          sharers_d  = sharers & ~(TILE_COUNT'(1) << h_src);
+          inv_mask_d = inv_mask_d & ~(TILE_COUNT'(1) << h_src);
+          if (inv_sent_mask_d[h_src]) begin
+            for (int t = 0; t < TILE_COUNT; t++)
+              if (TILE_ID_W'(t) == h_src && dup_cnt[t] != 3'd7) dup_cnt_d[t] = dup_cnt[t] + 3'd1;
+            inv_sent_mask_d = inv_sent_mask_d & ~(TILE_COUNT'(1) << h_src);
+          end
+          if (fwd_pend_cnt[h_src] != 2'd0) begin
+            defer_putack_d[h_src] = 1'b1;
+            for (int t = 0; t < TILE_COUNT; t++)
+              if (TILE_ID_W'(t) == h_src) defer_putack_addr_d[t] = h_addr;
+          end else begin
+            send(MSG_PUTACK, h_src, h_addr, '0, 1'b0, 1'b0);
+          end
+        end else if (h_msg == MSG_PUTM) begin
+          pop               = 1'b1;
+          sharers_d         = sharers & ~(TILE_COUNT'(1) << h_src);
+          inv_mask_d        = inv_mask_d & ~(TILE_COUNT'(1) << h_src);
+          if (inv_sent_mask_d[h_src]) begin
+            for (int t = 0; t < TILE_COUNT; t++)
+              if (TILE_ID_W'(t) == h_src && dup_cnt[t] != 3'd7) dup_cnt_d[t] = dup_cnt[t] + 3'd1;
+            inv_sent_mask_d = inv_sent_mask_d & ~(TILE_COUNT'(1) << h_src);
+          end
+          bank_req_valid    = 1'b1;
+          bank_req_is_write = 1'b1;
+          bank_req_dirty    = 1'b1;
+          bank_req_addr     = h_addr;
+          bank_req_wdata    = h_data;
+          bank_req_wstrb    = {LINE_BITS/8{1'b1}};
+          bank_req_source   = SRC_REMOTE;
+          line_dirty_d      = 1'b1;
+          if (fwd_pend_cnt[h_src] != 2'd0) begin
+            defer_putack_d[h_src] = 1'b1;
+            for (int t = 0; t < TILE_COUNT; t++)
+              if (TILE_ID_W'(t) == h_src) defer_putack_addr_d[t] = h_addr;
+          end else begin
+            send(MSG_PUTACK, h_src, h_addr, '0, 1'b0, 1'b0);
+          end
         end else if (h_msg == MSG_UNBLOCK && h_src == req_tile && data_sent) begin
           pop          = 1'b1;
           owner_d      = req_tile;
@@ -519,32 +752,62 @@ module dir_ctrl import tile_pkg::*; #(
           pending_op_d = POP_NONE;
           state_d      = DIR_M;
           data_sent_d  = 1'b0;
+        end else if (h_msg == MSG_DATAFWD) begin
+          pop = 1'b1;
+          for (int t = 0; t < TILE_COUNT; t++)
+            if (TILE_ID_W'(t) == h_src && fwd_pend_cnt[t] != 2'd0)
+              fwd_pend_cnt_d[t] = fwd_pend_cnt[t] - 2'd1;
+        end else if (h_msg == MSG_UNBLOCK) begin
+          pop = 1'b1;
+        end
+      end else if (rx_item_ready && h_addr != dline) begin
+        if (h_msg == MSG_INVACK) begin
+          pop = 1'b1;
+          if (dup_mask[h_src]) begin
+            for (int t = 0; t < TILE_COUNT; t++)
+              if (TILE_ID_W'(t) == h_src) dup_cnt_d[t] = dup_cnt[t] - 3'd1;
+          end else if (fwd_pend_cnt[h_src] != 2'd0) begin
+            for (int t = 0; t < TILE_COUNT; t++)
+              if (TILE_ID_W'(t) == h_src) fwd_pend_cnt_d[t] = fwd_pend_cnt[t] - 2'd1;
+          end
+        end else if (h_msg == MSG_DATAFWD) begin
+          pop = 1'b1;
+          for (int t = 0; t < TILE_COUNT; t++)
+            if (TILE_ID_W'(t) == h_src && fwd_pend_cnt[t] != 2'd0)
+              fwd_pend_cnt_d[t] = fwd_pend_cnt[t] - 2'd1;
+        end else if (h_msg == MSG_UNBLOCK) begin
+          pop = 1'b1;
         end
       end
-      if (sharers == '0 && inv_mask == '0 && !data_sent) begin
+      if (sharers == '0 && inv_mask == '0 && !data_sent && !(pop && h_msg == MSG_PUTM)) begin
         if (phase == 2'd0) begin
           bank_req_valid  = 1'b1;
           bank_req_addr   = dline;
           bank_req_source = SRC_REMOTE;
           phase_d         = 2'd1;
-        end else if (bank_rsp_valid) begin
+        end else if (bank_rsp_rd) begin
+          bank_rsp_used = 1'b1;
           send(MSG_DATA, req_tile, dline, bank_rsp_rdata, 1'b0, 1'b1);
           data_sent_d = 1'b1;
           phase_d     = 2'd0;
         end
       end
     end else if (state == DIR_FWD_WAIT) begin
-      if (phase == 2'd1 && bank_rsp_valid && !data_sent) begin
+      if (phase == 2'd1 && bank_rsp_rd && !data_sent) begin
+        bank_rsp_used = 1'b1;
         send(MSG_DATA, req_tile, dline, bank_rsp_rdata, 1'b0, (pending_op == POP_GETM));
         data_sent_d = 1'b1;
         phase_d     = 2'd0;
       end
-      if (rx_item_ready) begin
+      if (rx_item_ready && h_addr == dline) begin
         if (h_msg == MSG_DATAFWD) begin
           pop = 1'b1;
           if (dfw_guard_valid && dfw_guard_addr == h_addr && dfw_guard_src_mask[h_src]) begin
             dfw_dup = 1'b1;
           end else begin
+            for (int t = 0; t < TILE_COUNT; t++)
+              if (TILE_ID_W'(t) == h_src && fwd_pend_cnt[t] != 2'd0)
+                fwd_pend_cnt_d[t] = fwd_pend_cnt[t] - 2'd1;
             bank_req_valid    = 1'b1;
             bank_req_is_write = 1'b1;
             bank_req_dirty    = h_we;
@@ -576,7 +839,13 @@ module dir_ctrl import tile_pkg::*; #(
           valid_d           = 1'b1;
           line_dirty_d      = 1'b1;
           sharers_d         = sharers & ~(TILE_COUNT'(1) << h_src);
-          send(MSG_PUTACK, h_src, h_addr, '0, 1'b0, 1'b0);
+          if (fwd_pend_cnt[h_src] != 2'd0) begin
+            defer_putack_d[h_src] = 1'b1;
+            for (int t = 0; t < TILE_COUNT; t++)
+              if (TILE_ID_W'(t) == h_src) defer_putack_addr_d[t] = h_addr;
+          end else begin
+            send(MSG_PUTACK, h_src, h_addr, '0, 1'b0, 1'b0);
+          end
           if (!data_sent) begin
             send(MSG_DATA, req_tile, dline, h_data, 1'b0, (pending_op == POP_GETM));
             data_sent_d = 1'b1;
@@ -584,7 +853,13 @@ module dir_ctrl import tile_pkg::*; #(
         end else if (h_msg == MSG_PUTS) begin
           pop       = 1'b1;
           sharers_d = sharers & ~(TILE_COUNT'(1) << h_src);
-          send(MSG_PUTACK, h_src, h_addr, '0, 1'b0, 1'b0);
+          if (fwd_pend_cnt[h_src] != 2'd0) begin
+            defer_putack_d[h_src] = 1'b1;
+            for (int t = 0; t < TILE_COUNT; t++)
+              if (TILE_ID_W'(t) == h_src) defer_putack_addr_d[t] = h_addr;
+          end else begin
+            send(MSG_PUTACK, h_src, h_addr, '0, 1'b0, 1'b0);
+          end
           if (!data_sent && phase == 2'd0) begin
             bank_req_valid  = 1'b1;
             bank_req_addr   = dline;
@@ -592,13 +867,21 @@ module dir_ctrl import tile_pkg::*; #(
             phase_d         = 2'd1;
           end
         end else if (h_msg == MSG_INVACK) begin
-          pop       = 1'b1;
-          sharers_d = sharers & ~(TILE_COUNT'(1) << h_src);
-          if (!data_sent && phase == 2'd0) begin
-            bank_req_valid  = 1'b1;
-            bank_req_addr   = dline;
-            bank_req_source = SRC_REMOTE;
-            phase_d         = 2'd1;
+          pop = 1'b1;
+          if (dup_mask[h_src]) begin
+            for (int t = 0; t < TILE_COUNT; t++)
+              if (TILE_ID_W'(t) == h_src) dup_cnt_d[t] = dup_cnt[t] - 3'd1;
+          end else begin
+            for (int t = 0; t < TILE_COUNT; t++)
+              if (TILE_ID_W'(t) == h_src && fwd_pend_cnt[t] != 2'd0)
+                fwd_pend_cnt_d[t] = fwd_pend_cnt[t] - 2'd1;
+            sharers_d = sharers & ~(TILE_COUNT'(1) << h_src);
+            if (!data_sent && phase == 2'd0) begin
+              bank_req_valid  = 1'b1;
+              bank_req_addr   = dline;
+              bank_req_source = SRC_REMOTE;
+              phase_d         = 2'd1;
+            end
           end
         end else if (h_msg == MSG_UNBLOCK && h_src == req_tile && data_sent) begin
           pop                  = 1'b1;
@@ -616,6 +899,26 @@ module dir_ctrl import tile_pkg::*; #(
           pending_op_d = POP_NONE;
           phase_d      = 2'd0;
           data_sent_d  = 1'b0;
+        end else if (h_msg == MSG_UNBLOCK) begin
+          pop = 1'b1;
+        end
+      end else if (rx_item_ready && h_addr != dline) begin
+        if (h_msg == MSG_INVACK) begin
+          pop = 1'b1;
+          if (dup_mask[h_src]) begin
+            for (int t = 0; t < TILE_COUNT; t++)
+              if (TILE_ID_W'(t) == h_src) dup_cnt_d[t] = dup_cnt[t] - 3'd1;
+          end else if (fwd_pend_cnt[h_src] != 2'd0) begin
+            for (int t = 0; t < TILE_COUNT; t++)
+              if (TILE_ID_W'(t) == h_src) fwd_pend_cnt_d[t] = fwd_pend_cnt[t] - 2'd1;
+          end
+        end else if (h_msg == MSG_DATAFWD) begin
+          pop = 1'b1;
+          for (int t = 0; t < TILE_COUNT; t++)
+            if (TILE_ID_W'(t) == h_src && fwd_pend_cnt[t] != 2'd0)
+              fwd_pend_cnt_d[t] = fwd_pend_cnt[t] - 2'd1;
+        end else if (h_msg == MSG_UNBLOCK) begin
+          pop = 1'b1;
         end
       end
     end else if (rx_item_ready && !sw_load) begin
@@ -657,8 +960,42 @@ module dir_ctrl import tile_pkg::*; #(
           end else begin
             // Stale PUTS/PUTM for an evicted/untracked line when set is full
             pop = 1'b1;
-            if (h_msg == MSG_PUTM)
-              send(MSG_PUTACK, h_src, h_addr, '0, 1'b0, 1'b0);
+            if (h_msg == MSG_PUTM) begin
+              bank_req_valid    = 1'b1;
+              bank_req_is_write = 1'b1;
+              bank_req_dirty    = 1'b1;
+              bank_req_addr     = h_addr;
+              bank_req_wdata    = h_data;
+              bank_req_wstrb    = {LINE_BITS/8{1'b1}};
+              bank_req_source   = SRC_REMOTE;
+              if (fwd_pend_cnt[h_src] != 2'd0) begin
+                defer_putack_d[h_src] = 1'b1;
+                for (int t = 0; t < TILE_COUNT; t++)
+                  if (TILE_ID_W'(t) == h_src) defer_putack_addr_d[t] = h_addr;
+              end else begin
+                send(MSG_PUTACK, h_src, h_addr, '0, 1'b0, 1'b0);
+              end
+            end else if (h_msg == MSG_PUTS) begin
+              if (fwd_pend_cnt[h_src] != 2'd0) begin
+                defer_putack_d[h_src] = 1'b1;
+                for (int t = 0; t < TILE_COUNT; t++)
+                  if (TILE_ID_W'(t) == h_src) defer_putack_addr_d[t] = h_addr;
+              end else begin
+                send(MSG_PUTACK, h_src, h_addr, '0, 1'b0, 1'b0);
+              end
+            end else if (h_msg == MSG_INVACK) begin
+              if (dup_mask[h_src]) begin
+                for (int t = 0; t < TILE_COUNT; t++)
+                  if (TILE_ID_W'(t) == h_src) dup_cnt_d[t] = dup_cnt[t] - 3'd1;
+              end else if (fwd_pend_cnt[h_src] != 2'd0) begin
+                for (int t = 0; t < TILE_COUNT; t++)
+                  if (TILE_ID_W'(t) == h_src) fwd_pend_cnt_d[t] = fwd_pend_cnt[t] - 2'd1;
+              end
+            end else if (h_msg == MSG_DATAFWD) begin
+              for (int t = 0; t < TILE_COUNT; t++)
+                if (TILE_ID_W'(t) == h_src && fwd_pend_cnt[t] != 2'd0)
+                  fwd_pend_cnt_d[t] = fwd_pend_cnt[t] - 2'd1;
+            end
           end
         end else begin
           sw_load_d  = 1'b1;
@@ -689,7 +1026,33 @@ module dir_ctrl import tile_pkg::*; #(
               valid_d           = 1'b1;
               line_dirty_d      = 1'b1;
               dline_d           = h_addr;
-              send(MSG_PUTACK, h_src, h_addr, '0, 1'b0, 1'b0);
+              if (fwd_pend_cnt[h_src] != 2'd0) begin
+                defer_putack_d[h_src] = 1'b1;
+                for (int t = 0; t < TILE_COUNT; t++)
+                  if (TILE_ID_W'(t) == h_src) defer_putack_addr_d[t] = h_addr;
+              end else begin
+                send(MSG_PUTACK, h_src, h_addr, '0, 1'b0, 1'b0);
+              end
+            end else if (h_msg == MSG_PUTS) begin
+              if (fwd_pend_cnt[h_src] != 2'd0) begin
+                defer_putack_d[h_src] = 1'b1;
+                for (int t = 0; t < TILE_COUNT; t++)
+                  if (TILE_ID_W'(t) == h_src) defer_putack_addr_d[t] = h_addr;
+              end else begin
+                send(MSG_PUTACK, h_src, h_addr, '0, 1'b0, 1'b0);
+              end
+            end else if (h_msg == MSG_INVACK) begin
+              if (dup_mask[h_src]) begin
+                for (int t = 0; t < TILE_COUNT; t++)
+                  if (TILE_ID_W'(t) == h_src) dup_cnt_d[t] = dup_cnt[t] - 3'd1;
+              end else if (fwd_pend_cnt[h_src] != 2'd0) begin
+                for (int t = 0; t < TILE_COUNT; t++)
+                  if (TILE_ID_W'(t) == h_src) fwd_pend_cnt_d[t] = fwd_pend_cnt[t] - 2'd1;
+              end
+            end else if (h_msg == MSG_DATAFWD) begin
+              for (int t = 0; t < TILE_COUNT; t++)
+                if (TILE_ID_W'(t) == h_src && fwd_pend_cnt[t] != 2'd0)
+                  fwd_pend_cnt_d[t] = fwd_pend_cnt[t] - 2'd1;
             end
           end
 
@@ -706,13 +1069,52 @@ module dir_ctrl import tile_pkg::*; #(
               req_tile_d   = h_src;
               owner_d      = '0;
               sharers_d    = sharers & ~(TILE_COUNT'(1) << h_src);
-              inv_mask_d   = sharers & ~(TILE_COUNT'(1) << h_src);
+              inv_mask_d      = sharers & ~(TILE_COUNT'(1) << h_src);
+              inv_sent_mask_d = '0;
               state_d      = DIR_INV_WAIT;
               phase_d      = 2'd0;
               data_sent_d  = 1'b0;
             end else if (h_msg == MSG_PUTS) begin
               sharers_d = sharers & ~(TILE_COUNT'(1) << h_src);
+              if (fwd_pend_cnt[h_src] != 2'd0) begin
+                defer_putack_d[h_src] = 1'b1;
+                for (int t = 0; t < TILE_COUNT; t++)
+                  if (TILE_ID_W'(t) == h_src) defer_putack_addr_d[t] = h_addr;
+              end else begin
+                send(MSG_PUTACK, h_src, h_addr, '0, 1'b0, 1'b0);
+              end
               if ((sharers & ~(TILE_COUNT'(1) << h_src)) == '0) state_d = DIR_I;
+            end else if (h_msg == MSG_PUTM) begin
+              bank_req_valid    = 1'b1;
+              bank_req_is_write = 1'b1;
+              bank_req_dirty    = 1'b1;
+              bank_req_addr     = h_addr;
+              bank_req_wdata    = h_data;
+              bank_req_wstrb    = {LINE_BITS/8{1'b1}};
+              bank_req_source   = SRC_REMOTE;
+              valid_d           = 1'b1;
+              line_dirty_d      = 1'b1;
+              sharers_d         = sharers & ~(TILE_COUNT'(1) << h_src);
+              if (fwd_pend_cnt[h_src] != 2'd0) begin
+                defer_putack_d[h_src] = 1'b1;
+                for (int t = 0; t < TILE_COUNT; t++)
+                  if (TILE_ID_W'(t) == h_src) defer_putack_addr_d[t] = h_addr;
+              end else begin
+                send(MSG_PUTACK, h_src, h_addr, '0, 1'b0, 1'b0);
+              end
+              if ((sharers & ~(TILE_COUNT'(1) << h_src)) == '0) state_d = DIR_I;
+            end else if (h_msg == MSG_INVACK) begin
+              if (dup_mask[h_src]) begin
+                for (int t = 0; t < TILE_COUNT; t++)
+                  if (TILE_ID_W'(t) == h_src) dup_cnt_d[t] = dup_cnt[t] - 3'd1;
+              end else if (fwd_pend_cnt[h_src] != 2'd0) begin
+                for (int t = 0; t < TILE_COUNT; t++)
+                  if (TILE_ID_W'(t) == h_src) fwd_pend_cnt_d[t] = fwd_pend_cnt[t] - 2'd1;
+              end
+            end else if (h_msg == MSG_DATAFWD) begin
+              for (int t = 0; t < TILE_COUNT; t++)
+                if (TILE_ID_W'(t) == h_src && fwd_pend_cnt[t] != 2'd0)
+                  fwd_pend_cnt_d[t] = fwd_pend_cnt[t] - 2'd1;
             end
           end
 
@@ -732,6 +1134,9 @@ module dir_ctrl import tile_pkg::*; #(
                 state_d      = DIR_FWD_WAIT;
                 phase_d      = 2'd0;
                 data_sent_d  = 1'b0;
+                for (int t = 0; t < TILE_COUNT; t++)
+                  if (TILE_ID_W'(t) == owner && fwd_pend_cnt[t] != 2'd3)
+                    fwd_pend_cnt_d[t] = fwd_pend_cnt[t] + 2'd1;
                 if (h_msg == MSG_GETS)
                   send(MSG_FWD_GETS, owner, dline, '0, 1'b0, 1'b0);
                 else
@@ -742,10 +1147,16 @@ module dir_ctrl import tile_pkg::*; #(
               if (h_src == owner) begin
                 owner_d   = '0;
                 sharers_d = '0;
-                send(MSG_PUTACK, h_src, h_addr, '0, 1'b0, 1'b0);
                 state_d   = DIR_I;
               end else begin
                 sharers_d = sharers & ~(TILE_COUNT'(1) << h_src);
+              end
+              if (fwd_pend_cnt[h_src] != 2'd0) begin
+                defer_putack_d[h_src] = 1'b1;
+                for (int t = 0; t < TILE_COUNT; t++)
+                  if (TILE_ID_W'(t) == h_src) defer_putack_addr_d[t] = h_addr;
+              end else begin
+                send(MSG_PUTACK, h_src, h_addr, '0, 1'b0, 1'b0);
               end
             end else if (h_msg == MSG_PUTM) begin
               pop = 1'b1;
@@ -759,9 +1170,33 @@ module dir_ctrl import tile_pkg::*; #(
                 bank_req_source   = SRC_REMOTE;
                 owner_d           = '0;
                 sharers_d         = '0;
-                send(MSG_PUTACK, h_src, h_addr, '0, 1'b0, 1'b0);
                 state_d           = DIR_I;
                 line_dirty_d      = 1'b1;
+              end
+              if (fwd_pend_cnt[h_src] != 2'd0) begin
+                defer_putack_d[h_src] = 1'b1;
+                for (int t = 0; t < TILE_COUNT; t++)
+                  if (TILE_ID_W'(t) == h_src) defer_putack_addr_d[t] = h_addr;
+              end else begin
+                send(MSG_PUTACK, h_src, h_addr, '0, 1'b0, 1'b0);
+              end
+            end else begin
+              pop = 1'b1; // never block the VC queue
+              if (h_msg == MSG_INVACK) begin
+                if (dup_mask[h_src]) begin
+                  for (int t = 0; t < TILE_COUNT; t++)
+                    if (TILE_ID_W'(t) == h_src) dup_cnt_d[t] = dup_cnt[t] - 3'd1;
+                end else if (fwd_pend_cnt[h_src] != 2'd0) begin
+                  for (int t = 0; t < TILE_COUNT; t++)
+                    if (TILE_ID_W'(t) == h_src) fwd_pend_cnt_d[t] = fwd_pend_cnt[t] - 2'd1;
+                end
+`ifndef SYNTHESIS
+                else $error("[A_INVACK_UNMATCHED] INVACK from tile %0d for 0x%0h with no outstanding INV", h_src, h_addr);
+`endif
+              end else if (h_msg == MSG_DATAFWD) begin
+                for (int t = 0; t < TILE_COUNT; t++)
+                  if (TILE_ID_W'(t) == h_src && fwd_pend_cnt[t] != 2'd0)
+                    fwd_pend_cnt_d[t] = fwd_pend_cnt[t] - 2'd1;
               end
             end
           end
@@ -770,11 +1205,20 @@ module dir_ctrl import tile_pkg::*; #(
             if (h_msg == MSG_GETS || h_msg == MSG_GETM) begin
               pop   = 1'b1;
               touch = 1'b1;
+              for (int t = 0; t < TILE_COUNT; t++)
+                if (TILE_ID_W'(t) == owner && fwd_pend_cnt[t] != 2'd3)
+                  fwd_pend_cnt_d[t] = fwd_pend_cnt[t] + 2'd1;
               if (h_src == owner) begin
+                // Bank is stale in DIR_M: forward to the owner (bank stays authoritative only in DIR_E).
                 req_tile_d   = h_src;
                 pending_op_d = (h_msg == MSG_GETM) ? POP_GETM : POP_GETS;
-                serving_d    = 1'b1;
+                state_d      = DIR_FWD_WAIT;
                 phase_d      = 2'd0;
+                data_sent_d  = 1'b0;
+                if (h_msg == MSG_GETS)
+                  send(MSG_FWD_GETS, owner, dline, '0, 1'b0, 1'b0);
+                else
+                  send(MSG_FWD_GETM, owner, dline, '0, 1'b0, 1'b0);
               end else begin
                 pending_op_d = (h_msg == MSG_GETM) ? POP_GETM : POP_GETS;
                 req_tile_d   = h_src;
@@ -799,12 +1243,43 @@ module dir_ctrl import tile_pkg::*; #(
                 bank_req_source   = SRC_REMOTE;
                 owner_d           = '0;
                 sharers_d         = '0;
-                send(MSG_PUTACK, h_src, h_addr, '0, 1'b0, 1'b0);
                 state_d           = DIR_I;
                 line_dirty_d      = 1'b1;
               end
+              if (fwd_pend_cnt[h_src] != 2'd0) begin
+                defer_putack_d[h_src] = 1'b1;
+                for (int t = 0; t < TILE_COUNT; t++)
+                  if (TILE_ID_W'(t) == h_src) defer_putack_addr_d[t] = h_addr;
+              end else begin
+                send(MSG_PUTACK, h_src, h_addr, '0, 1'b0, 1'b0);
+              end
             end else if (h_msg == MSG_PUTS) begin
               pop = 1'b1;
+              if (fwd_pend_cnt[h_src] != 2'd0) begin
+                defer_putack_d[h_src] = 1'b1;
+                for (int t = 0; t < TILE_COUNT; t++)
+                  if (TILE_ID_W'(t) == h_src) defer_putack_addr_d[t] = h_addr;
+              end else begin
+                send(MSG_PUTACK, h_src, h_addr, '0, 1'b0, 1'b0);
+              end
+            end else begin
+              pop = 1'b1; // never block the VC queue
+              if (h_msg == MSG_INVACK) begin
+                if (dup_mask[h_src]) begin
+                  for (int t = 0; t < TILE_COUNT; t++)
+                    if (TILE_ID_W'(t) == h_src) dup_cnt_d[t] = dup_cnt[t] - 3'd1;
+                end else if (fwd_pend_cnt[h_src] != 2'd0) begin
+                  for (int t = 0; t < TILE_COUNT; t++)
+                    if (TILE_ID_W'(t) == h_src) fwd_pend_cnt_d[t] = fwd_pend_cnt[t] - 2'd1;
+                end
+`ifndef SYNTHESIS
+                else $error("[A_INVACK_UNMATCHED] INVACK from tile %0d for 0x%0h with no outstanding INV", h_src, h_addr);
+`endif
+              end else if (h_msg == MSG_DATAFWD) begin
+                for (int t = 0; t < TILE_COUNT; t++)
+                  if (TILE_ID_W'(t) == h_src && fwd_pend_cnt[t] != 2'd0)
+                    fwd_pend_cnt_d[t] = fwd_pend_cnt[t] - 2'd1;
+              end
             end
           end
 
@@ -812,16 +1287,65 @@ module dir_ctrl import tile_pkg::*; #(
         endcase
       end
     end
+
+    // Emit any deferred PUTACK once the tile's in-flight FWD_GET* reply has arrived
+    if (iss_n == 2'd0) begin : b_emit_defer_putack
+      logic dp_sent;
+      dp_sent = 1'b0;
+      for (int t = 0; t < TILE_COUNT; t++) begin
+        if (!dp_sent && defer_putack_d[t] && (fwd_pend_cnt_d[t] == 2'd0)) begin
+          send(MSG_PUTACK, TILE_ID_W'(t), defer_putack_addr_d[t], '0, 1'b0, 1'b0);
+          defer_putack_d[t] = 1'b0;
+          dp_sent = 1'b1;
+        end
+      end
+    end
+
+    // If the cycle's messages do not fit in the TX queue, nothing commits and
+    // the FSM retries next cycle (no message is ever dropped).
+    // Same condition as tx_push_ok, written inline so this block never reads
+    // tx_push_ok (which depends on iss_n): that was the UNOPTFLAT loop.
+    if ((iss_n != 2'd0) && !({1'b0,iss_n} <= tx_free)) begin
+      // No side effect may happen in a retried cycle.
+      pop            = 1'b0;
+      bank_req_valid = 1'b0;
+      dfw_dup        = 1'b0;
+      state_d              = state;
+      valid_d              = valid;
+      dline_d              = dline;
+      owner_d              = owner;
+      sharers_d            = sharers;
+      pending_op_d         = pending_op;
+      req_tile_d           = req_tile;
+      phase_d              = phase;
+      inv_mask_d           = inv_mask;
+      inv_sent_mask_d      = inv_sent_mask;
+      defer_putack_d       = defer_putack;
+      for (int t = 0; t < TILE_COUNT; t++) begin
+        dup_cnt_d[t]           = dup_cnt[t];
+        fwd_pend_cnt_d[t]      = fwd_pend_cnt[t];
+        defer_putack_addr_d[t] = defer_putack_addr[t];
+      end
+      data_sent_d          = data_sent;
+      serving_d            = serving;
+      evict_sub_d          = evict_sub;
+      v_addr_d             = v_addr;
+      v_owner_d            = v_owner;
+      v_sharers_d          = v_sharers;
+      v_dirty_d            = v_dirty;
+      v_inv_sent_d         = v_inv_sent;
+      line_dirty_d         = line_dirty;
+      cur_idx_d            = cur_idx;
+      sw_load_d            = sw_load;
+      sw_addr_d            = sw_addr;
+      sw_idx_d             = sw_idx;
+      sw_found_d           = sw_found;
+      dfw_guard_valid_d    = dfw_guard_valid;
+      dfw_guard_addr_d     = dfw_guard_addr;
+      dfw_guard_src_mask_d = dfw_guard_src_mask;
+    end
   end
 
-  // TX capacity & retire
-  logic [2:0] tx_free;
-  logic       tx_push_ok;
-  logic       tx_pop;
-
-  assign tx_pop     = tx_busy && ({2'b00, tx_flt} == (tx_len - 6'd1));
-  assign tx_free    = 3'(TX_DEPTH) - tx_cnt + (tx_pop ? 3'd1 : 3'd0);
-  assign tx_push_ok = (iss_n != 2'd0) && ({1'b0, iss_n} <= tx_free);
 
   // Single-write-port control for txq_data
   wire iss0_has_data = (msg_to_len(iss0_msg) > 6'd1);
@@ -854,7 +1378,14 @@ module dir_ctrl import tile_pkg::*; #(
       pending_op <= POP_NONE;
       req_tile   <= '0;
       phase      <= 2'd0;
-      inv_mask   <= '0;
+      inv_mask      <= '0;
+      inv_sent_mask <= '0;
+      defer_putack  <= '0;
+      for (int t = 0; t < TILE_COUNT; t++) begin
+        dup_cnt[t]           <= 3'd0;
+        fwd_pend_cnt[t]      <= 2'd0;
+        defer_putack_addr[t] <= '0;
+      end
       data_sent  <= 1'b0;
       serving    <= 1'b0;
       evict_sub  <= EVICT_NONE;
@@ -874,6 +1405,7 @@ module dir_ctrl import tile_pkg::*; #(
       dfw_guard_src_mask <= '0;
       rx_bram_vld_q      <= 1'b0;
       rx_bram_slot_q     <= 4'd0;
+      bank_pending <= '0;
       tx_wr <= '0; tx_rd <= '0; tx_cnt <= '0;
       tx_busy <= 1'b0; tx_flt <= '0; tx_len <= '0;
       tx_cur_msg <= MSG_RSVD0; tx_cur_dst <= '0; tx_cur_addr <= '0;
@@ -918,7 +1450,14 @@ module dir_ctrl import tile_pkg::*; #(
       pending_op <= pending_op_d;
       req_tile   <= req_tile_d;
       phase      <= phase_d;
-      inv_mask   <= inv_mask_d;
+      inv_mask      <= inv_mask_d;
+      inv_sent_mask <= inv_sent_mask_d;
+      defer_putack  <= defer_putack_d;
+      for (int t = 0; t < TILE_COUNT; t++) begin
+        dup_cnt[t]           <= dup_cnt_d[t];
+        fwd_pend_cnt[t]      <= fwd_pend_cnt_d[t];
+        defer_putack_addr[t] <= defer_putack_addr_d[t];
+      end
       data_sent  <= data_sent_d;
       serving    <= serving_d;
       evict_sub  <= evict_sub_d;
@@ -985,9 +1524,18 @@ module dir_ctrl import tile_pkg::*; #(
         end
         tx_wr <= tx_wr + iss_n;
       end
+      bank_pending <= bank_pending + (bank_req_valid ? 4'd1 : 4'd0) - (bank_rsp_ready ? 4'd1 : 4'd0);
+`ifndef SYNTHESIS
+      if (bank_rsp_ready && (bank_pending == 4'd0))
+        $error("[A_BANK_RSP_WITHOUT_REQ] bank response with no outstanding request");
+      if (bank_pending >= 4'd15)
+        $error("[A_BANK_PENDING_OVF] bank request scoreboard saturated");
+`endif
       if (tx_pop) tx_rd <= tx_rd + 2'd1;
       tx_cnt <= tx_cnt + (tx_push_ok ? {1'b0, iss_n} : 3'd0) - (tx_pop ? 3'd1 : 3'd0);
-      if (iss_n != 2'd0 && !tx_push_ok) tx_oflow_o <= 1'b1;
+      if (iss_n != 2'd0 && !tx_push_ok) begin
+        // retried next cycle: the combinational outputs were discarded above
+      end
 
       if (!tx_busy) begin
         if (tx_cnt > 3'd0) begin

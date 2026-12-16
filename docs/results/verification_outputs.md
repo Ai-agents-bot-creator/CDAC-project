@@ -1,5 +1,26 @@
 # 2×2 & Standalone 1×1 Cache-Coherent Mesh NoC — Verified Tool Outputs Report
 
+> **Correction (2026-12-14, re-verified in this workspace).** The sections below are a
+> historical report of an earlier revision and are kept for the record. Current status:
+> - **§1 `sv_audit.py`: NOT reproducible as PASS.** It now reports
+>   `SV_AUDIT FAILED (2 issues)`: missing `single_tile/formal/single_tile.sby` and
+>   `single_tile/formal/single_tile_props.sv`. The "0 issues" output below is stale.
+> - **§2 Vivado log audit: historical only.** Vivado is not installed in this workspace, so
+>   neither the old logs nor the current RTL can be re-synthesized here. The post-synthesis
+>   resource numbers describe an older revision; the current RTL has no synthesis report.
+> - **§3 `@yowasp/yosys` single_tile: NOT reproducible.** The WASM Yosys front-end aborts on
+>   the current SystemVerilog (internal assertion in `simplify.cc`), and the RTL has changed.
+> - **§4 Formal proofs: NOT reproducible.** There is no `formal/` directory in this tree.
+> - **§5 `tsx` golden model: NOT reproducible.** `node_modules` is not installed.
+> - **§6 Icarus Verilog target: FAILS on Icarus 13** with 72 elaboration errors
+>   (`This assignment requires an explicit cast`, e.g. `dir_ctrl.sv:362`).
+>
+> **What was re-verified (Verilator 5.054):** `tb_mesh_2x2`, `tb_fpga_top`,
+> `tb_single_tile`, `tb_single_tile_top` pass; cocotb mesh 5/5 and fpga 2/2 pass; the
+> independent TB passes 100/100 seeds at 2000 ops; unit TBs (`dir_unit` 4/4, `router_age`,
+> `mux_prio`, `l1_victim`, `wb_guard`) pass. See `docs/FUNCTIONAL_STATUS.md`.
+
+
 **Target Device:** Avnet/AMD ZedBoard (`xc7z020clg484-1` @ 100 MHz)  
 **Scope:** Strictly genuine tool outputs executed in this workspace (`sv_audit.py`, `@yowasp/yosys`, `z3-solver` WASM, `tsx --test`), honest audit of your uploaded Vivado 2024.2 logs (`sim_log_174ee568.txt` & `synth_log_d9ff2e55.txt`), and offline workstation scripts for Vivado / SymbiYosys / Icarus / cocotb.
 

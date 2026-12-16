@@ -1,0 +1,73 @@
+[tasks]
+bmc_2x2
+prove_router
+prove_l1_hs
+cover_2x2
+
+[options]
+bmc_2x2:
+mode bmc
+depth 32
+
+prove_router:
+mode prove
+depth 16
+
+prove_l1_hs:
+mode prove
+depth 16
+
+cover_2x2:
+mode cover
+depth 48
+
+[engines]
+smtbmc z3
+
+[script]
+read -sv -DFORMAL -DFORMAL_ROUTER rtl/pkg/tile_pkg.sv
+read -sv -DFORMAL -DFORMAL_ROUTER rtl/prim/reset_sync.sv
+read -sv -DFORMAL -DFORMAL_ROUTER rtl/core/core_proc.sv
+read -sv -DFORMAL -DFORMAL_ROUTER rtl/l2/l2_bank.sv
+read -sv -DFORMAL -DFORMAL_ROUTER rtl/l2/l2_ctrl.sv
+read -sv -DFORMAL -DFORMAL_ROUTER rtl/l2/l2_mem_adapter.sv
+read -sv -DFORMAL -DFORMAL_ROUTER rtl/l1/l1_mesi_ctrl.sv
+read -sv -DFORMAL -DFORMAL_ROUTER rtl/directory/dir_ctrl.sv
+read -sv -DFORMAL -DFORMAL_ROUTER rtl/tile/home_decode.sv
+read -sv -DFORMAL -DFORMAL_ROUTER rtl/tile/intra_tile_mux.sv
+read -sv -DFORMAL -DFORMAL_ROUTER rtl/nic/nic.sv
+read -sv -DFORMAL -DFORMAL_ROUTER rtl/router/router.sv
+read -sv -DFORMAL -DFORMAL_ROUTER rtl/tile/cpu_tile.sv
+read -sv -DFORMAL -DFORMAL_ROUTER rtl/mesh/fpga_mem.sv
+read -sv -DFORMAL -DFORMAL_ROUTER rtl/mesh/mesh_top.sv
+read -sv -DFORMAL -DFORMAL_ROUTER formal/l1_dir_2x2_props.sv
+read -sv -DFORMAL -DFORMAL_ROUTER formal/router_atomicity_props.sv
+read -sv -DFORMAL -DFORMAL_ROUTER formal/formal_router_top.sv
+read -sv -DFORMAL -DFORMAL_ROUTER formal/formal_l1_hs_top.sv
+read -sv -DFORMAL -DFORMAL_ROUTER formal/formal_mesh_2x2_top.sv
+prove_router: prep -top formal_router_top
+prove_l1_hs: prep -top formal_l1_hs_top
+bmc_2x2: prep -top formal_mesh_2x2_top
+cover_2x2: prep -top formal_mesh_2x2_top
+
+[files]
+rtl/pkg/tile_pkg.sv
+rtl/prim/reset_sync.sv
+rtl/core/core_proc.sv
+rtl/l2/l2_bank.sv
+rtl/l2/l2_ctrl.sv
+rtl/l2/l2_mem_adapter.sv
+rtl/l1/l1_mesi_ctrl.sv
+rtl/directory/dir_ctrl.sv
+rtl/tile/home_decode.sv
+rtl/tile/intra_tile_mux.sv
+rtl/nic/nic.sv
+rtl/router/router.sv
+rtl/tile/cpu_tile.sv
+rtl/mesh/fpga_mem.sv
+rtl/mesh/mesh_top.sv
+formal/l1_dir_2x2_props.sv
+formal/router_atomicity_props.sv
+formal/formal_router_top.sv
+formal/formal_l1_hs_top.sv
+formal/formal_mesh_2x2_top.sv
