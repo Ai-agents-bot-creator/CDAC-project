@@ -85,10 +85,11 @@ module tb_fpga_top;
     end
     if (!pass_seen) $fatal(1, "Re-boot before Phase 3 failed");
 
-    // Inject self-test data check mismatch + mesh protocol fault on registered FFs
+    // Inject self-test data check mismatch + mesh protocol fault (on actual FFs so all simulators propagate)
     force dut.g_core[0].u_core.chk_data = 1'b0;
-    force dut.u_mesh.g_tile[0].u_cpu_tile.u_l1.rx_oflow_o = 1'b1;
+    force dut.u_mesh.g_tile[0].u_cpu_tile.u_mux.len_mismatch_q = 4'b0001;
     @(posedge clk_100mhz);
+    #1;
     if (fd_fpga != 0) begin
       $fwrite(fd_fpga, "%7t | FAULT |   %b  |    %b        %b         %b         %b\n",
               $time, reset_btn, led[3], led[2], led[1], led[0]);
@@ -100,7 +101,7 @@ module tb_fpga_top;
     $display("[FAULT-CAUGHT] Phase 3: Injected fault asserted LED2 ERR=1 and dropped LED1 PASS=0 (led=%04b).", led);
 
     release dut.g_core[0].u_core.chk_data;
-    release dut.u_mesh.g_tile[0].u_cpu_tile.u_l1.rx_oflow_o;
+    release dut.u_mesh.g_tile[0].u_cpu_tile.u_mux.len_mismatch_q;
     @(posedge clk_100mhz);
 
     if (fd_fpga != 0) begin

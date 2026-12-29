@@ -36,11 +36,11 @@ RTL := \
 
 VL := verilator --binary --timing -j $(VL_JOBS) $(if $(VL_CFLAGS),--CFLAGS "$(VL_CFLAGS)",) -DIVERILOG -Wno-fatal --public-flat-rw
 
-.PHONY: all run build seeds router_age mux_prio dir_unit l1_victim wb_guard nic_hol reset_leds clean
+.PHONY: all run build seeds router_age mux_prio nic_vc dir_unit l1_victim wb_guard reset_leds clean
 
 all: run
 
-build: $(RTL) tb_independent.sv
+build: tb_independent.sv
 	$(VL) --top-module tb_independent -Mdir $(BUILD) -o sim_independent $(RTL) tb_independent.sv
 
 router_age:
@@ -77,13 +77,13 @@ wb_guard:
 	$(VL) --top-module tb_wb_guard -Mdir $(BUILD)_wg -o sim_wg $(ROOT)/rtl/pkg/tile_pkg.sv $(ROOT)/rtl/l2/l2_mem_adapter.sv tb_wb_guard.sv
 	$(BUILD)_wg/sim_wg
 
+nic_vc:
+	$(VL) --top-module tb_nic_vc -Mdir $(BUILD)_nv -o sim_nv $(ROOT)/rtl/pkg/tile_pkg.sv $(ROOT)/rtl/nic/nic.sv tb_nic_vc.sv
+	$(BUILD)_nv/sim_nv
+
 reset_leds:
 	$(VL) --top-module tb_reset_leds -Mdir $(BUILD)_rl -o sim_rl $(RTL) $(ROOT)/rtl/mesh/fpga_top.sv tb_reset_leds.sv
 	$(BUILD)_rl/sim_rl
 
-nic_hol:
-	$(VL) --top-module tb_nic_hol -Mdir $(BUILD)_nh -o sim_nh $(ROOT)/rtl/pkg/tile_pkg.sv $(ROOT)/rtl/nic/nic.sv tb_nic_hol.sv
-	$(BUILD)_nh/sim_nh
-
 clean:
-	rm -rf $(BUILD) $(BUILD)_ra $(BUILD)_mp $(BUILD)_du $(BUILD)_lv $(BUILD)_wg $(BUILD)_nh $(BUILD)_rl
+	rm -rf $(BUILD) $(BUILD)_ra $(BUILD)_mp $(BUILD)_nv $(BUILD)_du $(BUILD)_lv $(BUILD)_wg $(BUILD)_rl

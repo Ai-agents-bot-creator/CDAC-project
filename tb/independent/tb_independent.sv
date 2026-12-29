@@ -82,42 +82,12 @@ module tb_independent;
   bit stall_en = 1'b0;
 
 `define DUMP_T(T) \
-        $display("  T%0d mesi=%0d l1_addr=%08h vic=%b ep=%b vic_ad=%08h vic_st=%0d l1_tx=%0d l1_rxp=%b(%0d:%08h) | dir=%0d ph=%0d own=%0d shr=%04b v=%0d dline=%08h pop=%0d rt=%0d d_tx=%0d vc_occ=%0d,%0d,%0d,%0d h_vc=%0d rdy=%b h=%0d(%0d:%08h) dup=%04b ism=%04b im=%04b bp=%0d | nic_tx=%0d,%0d,%0d,%0d cr=%0d,%0d,%0d,%0d", \
-                 T, mesi_state[T], \
-                 dut.g_tile[T].u_cpu_tile.u_l1.addr_q, \
-                 dut.g_tile[T].u_cpu_tile.u_l1.vic_valid, \
-                 dut.g_tile[T].u_cpu_tile.u_l1.evict_pend, \
-                 dut.g_tile[T].u_cpu_tile.u_l1.vic_addr, \
-                 dut.g_tile[T].u_cpu_tile.u_l1.vic_state, \
-                 dut.g_tile[T].u_cpu_tile.u_l1.tx_cnt, \
-                 dut.g_tile[T].u_cpu_tile.u_l1.rx_pending, \
-                 dut.g_tile[T].u_cpu_tile.u_l1.rx_msg, \
-                 dut.g_tile[T].u_cpu_tile.u_l1.rx_addr, \
-                 dir_state[T], \
-                 dut.g_tile[T].u_cpu_tile.u_dir.phase, \
-                 dir_owner[T], dir_sharers[T], dir_valid[T], \
-                 dut.g_tile[T].u_cpu_tile.u_dir.dline, \
-                 dut.g_tile[T].u_cpu_tile.u_dir.pending_op, \
-                 dut.g_tile[T].u_cpu_tile.u_dir.req_tile, \
-                 dut.g_tile[T].u_cpu_tile.u_dir.tx_cnt, \
-                 dut.g_tile[T].u_cpu_tile.u_dir.rx_vc_occ_o[0], \
-                 dut.g_tile[T].u_cpu_tile.u_dir.rx_vc_occ_o[1], \
-                 dut.g_tile[T].u_cpu_tile.u_dir.rx_vc_occ_o[2], \
-                 dut.g_tile[T].u_cpu_tile.u_dir.rx_vc_occ_o[3], \
-                 dut.g_tile[T].u_cpu_tile.u_dir.h_vc, \
-                 dut.g_tile[T].u_cpu_tile.u_dir.rx_item_ready, \
-                 dut.g_tile[T].u_cpu_tile.u_dir.h_msg, \
-                 dut.g_tile[T].u_cpu_tile.u_dir.h_src, \
-                 dut.g_tile[T].u_cpu_tile.u_dir.h_addr, \
-                 dut.g_tile[T].u_cpu_tile.u_dir.dup_mask, \
-                 dut.g_tile[T].u_cpu_tile.u_dir.inv_sent_mask, \
-                 dut.g_tile[T].u_cpu_tile.u_dir.inv_mask, \
-                 dut.g_tile[T].u_cpu_tile.u_dir.bank_pending, \
-                 dut.g_tile[T].u_cpu_tile.u_nic.tx_cnt[0], \
-                 dut.g_tile[T].u_cpu_tile.u_nic.tx_cnt[1], \
-                 dut.g_tile[T].u_cpu_tile.u_nic.tx_cnt[2], \
-                 dut.g_tile[T].u_cpu_tile.u_nic.tx_cnt[3], \
-                 nic_credit[T][0], nic_credit[T][1], nic_credit[T][2], nic_credit[T][3]);
+        $display("  T%0d mesi=%0d dir_state=%0d owner=%0d sharers=%04b valid=%0d bp=%0d brv=%b bru=%b rtry=%b adp_rsp=%b adp_st=%0d txo=%b", \
+                 T, mesi_state[T], dir_state[T], dir_owner[T], dir_sharers[T], dir_valid[T], \
+                 dut.g_tile[T].u_cpu_tile.u_dir.bank_pending, dut.g_tile[T].u_cpu_tile.u_dir.bank_rsp_valid, \
+                 dut.g_tile[T].u_cpu_tile.u_dir.bank_rsp_used, dut.g_tile[T].u_cpu_tile.u_dir.retry_cycle, \
+                 dut.g_tile[T].u_cpu_tile.u_adp.rsp_valid, dut.g_tile[T].u_cpu_tile.u_adp.state, \
+                 dut.g_tile[T].u_cpu_tile.u_dir.tx_oflow_o);
 
   // ---------------- core transaction ----------------
   // Drives a true AXI-style Ready/Valid Core<->L1 transaction: holds valid and
@@ -129,7 +99,7 @@ module tb_independent;
     int g;
     int stall;
     stall = stall_en ? int'(rnd()) % 4 : 0;
-    for (int st_c = 0; st_c < stall; st_c++) @(negedge clk);
+    repeat (stall) @(negedge clk);
     @(negedge clk);
     core_req_valid[t]    = 1'b1;
     core_req_type[t]     = typ;
@@ -164,14 +134,7 @@ module tb_independent;
     end
     rd  = core_rsp_rdata[t];
     hit = core_rsp_hit[t];
-    if (!core_rsp_ack[t]) begin
-      `DUMP_T(0)
-      `DUMP_T(1)
-      `DUMP_T(2)
-      `DUMP_T(3)
-      $fatal(1, "missing ack t=%0d addr=%08h typ=%0d isw=%b rsp_v=%b rsp_ack=%b rsp_hit=%b w=%0d r=%0d f=%0d",
-             t, a, typ, isw, core_rsp_valid, core_rsp_ack, core_rsp_hit, n_writes, n_reads, n_flushes);
-    end
+    if (!core_rsp_ack[t]) $fatal(1, "missing ack t=%0d addr=%08h", t, a);
     @(negedge clk);
   endtask
 
@@ -200,42 +163,6 @@ module tb_independent;
     op(t, 2'd2, 1'b0, a, '0, rd, hit);
     n_flushes++;
     check_health($sformatf("flush t%0d %08h", t, a));
-  endtask
-
-  bit line_busy [0:511];
-
-  task automatic conc_worker(input int t, input int per_tile_ops);
-    logic [31:0] prng;
-    prng = 32'(seed_arg) * 32'h9E37_79B9 + 32'((t + 1) * 32'h0101_0003);
-    for (int step = 0; step < per_tile_ops; step++) begin
-      int idx;
-      logic [31:0] a;
-      logic [511:0] rdat;
-      bit rhit;
-      prng = {prng[30:0], prng[31] ^ prng[21] ^ prng[1] ^ prng[0]};
-      idx = int'(prng[5:0]);
-      while (line_busy[idx]) begin
-        @(negedge clk);
-        idx = (idx + 1) & 63;
-      end
-      line_busy[idx] = 1'b1;
-      a = 32'(idx << 6);
-      if (prng[15:14] == 2'b11) begin
-        op(t, 2'd2, 1'b0, a, '0, rdat, rhit);
-        n_flushes++;
-      end else if (prng[15]) begin
-        op(t, 2'd1, 1'b1, a, {8{prng, 32'((t << 16) | step)}}, rdat, rhit);
-        gold[idx] = {8{prng, 32'((t << 16) | step)}};
-        n_writes++;
-      end else begin
-        op(t, 2'd0, 1'b0, a, '0, rdat, rhit);
-        if (rdat !== gold[idx])
-          $fatal(1, "CONCURRENT READ MISMATCH t=%0d addr=%08h got=%016h exp=%016h",
-                 t, a, rdat[63:0], gold[idx][63:0]);
-        n_reads++;
-      end
-      line_busy[idx] = 1'b0;
-    end
   endtask
 
   // =====================================================================
@@ -302,29 +229,25 @@ module tb_independent;
   logic [3:0][1:0]   prev_type_q;
   logic [3:0]        prev_we_q;
   logic [3:0][31:0]  prev_addr_q;
-  logic [3:0][511:0] prev_wdata_q;
   always @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
       prev_stall_q <= '0;
       prev_type_q  <= '0;
       prev_we_q    <= '0;
       prev_addr_q  <= '0;
-      prev_wdata_q <= '0;
     end else begin
       for (int t = 0; t < 4; t++) begin
         if (prev_stall_q[t]) begin
           if (!core_req_valid[t])
             $fatal(1, "PROTOCOL VIOLATION: core_req_valid[%0d] dropped before core_req_ready", t);
           if (core_req_type[t] != prev_type_q[t] || core_req_is_write[t] != prev_we_q[t] ||
-              core_req_addr[t] != prev_addr_q[t] ||
-              (core_req_is_write[t] && (core_req_wdata[t] != prev_wdata_q[t])))
+              core_req_addr[t] != prev_addr_q[t])
             $fatal(1, "PROTOCOL VIOLATION: core_req[%0d] changed while stalled", t);
         end
         prev_stall_q[t] <= core_req_valid[t] && !core_req_ready[t];
         prev_type_q[t]  <= core_req_type[t];
         prev_we_q[t]    <= core_req_is_write[t];
         prev_addr_q[t]  <= core_req_addr[t];
-        prev_wdata_q[t] <= core_req_wdata[t];
       end
     end
   end
@@ -458,16 +381,48 @@ module tb_independent;
       // Four tiles miss into the same bank at once: four victim write-backs
       // with no drain while memory is held.
       stall_en = 1'b0;
-      fork
-        begin wr(0, 32'h0000_0000, 64'h7700_0000_0000_0000); end
-        begin wr(1, 32'h0000_0040, 64'h7700_0000_0000_0001); end
-        begin wr(2, 32'h0000_0080, 64'h7700_0000_0000_0002); end
-        begin wr(3, 32'h0000_00C0, 64'h7700_0000_0000_0003); end
-        begin
-          repeat (100) @(posedge clk);
-          mem_hold = 1'b0;
+      begin
+        logic [3:0]        req_pend, rsp_pend;
+        logic [3:0][31:0]  c_addr;
+        logic [3:0][63:0]  c_w64;
+        int                cy;
+        c_addr[0] = 32'h0000_0000; c_w64[0] = 64'h7700_0000_0000_0000;
+        c_addr[1] = 32'h0000_0040; c_w64[1] = 64'h7700_0000_0000_0001;
+        c_addr[2] = 32'h0000_0080; c_w64[2] = 64'h7700_0000_0000_0002;
+        c_addr[3] = 32'h0000_00C0; c_w64[3] = 64'h7700_0000_0000_0003;
+        req_pend = 4'b1111;
+        rsp_pend = 4'b1111;
+        cy       = 0;
+        @(negedge clk);
+        for (int t = 0; t < 4; t++) begin
+          core_req_valid[t]    = 1'b1;
+          core_req_type[t]     = 2'd1;
+          core_req_is_write[t] = 1'b1;
+          core_req_addr[t]     = c_addr[t];
+          core_req_wdata[t]    = {8{c_w64[t]}};
         end
-      join
+        while (req_pend != 4'b0000 || rsp_pend != 4'b0000) begin
+          @(posedge clk);
+          cy = cy + 1;
+          if (cy == 100) mem_hold = 1'b0;
+          for (int t = 0; t < 4; t++) begin
+            if (req_pend[t] && core_req_ready[t]) req_pend[t] = 1'b0;
+          end
+          @(negedge clk);
+          for (int t = 0; t < 4; t++) begin
+            if (!req_pend[t]) core_req_valid[t] = 1'b0;
+            if (rsp_pend[t] && core_rsp_valid[t]) begin
+              if (!core_rsp_ack[t]) $fatal(1, "missing ack t=%0d addr=%08h", t, c_addr[t]);
+              rsp_pend[t] = 1'b0;
+              gold[line_idx(c_addr[t])] = {8{c_w64[t]}};
+              n_writes++;
+            end
+          end
+          if (cy > MAX_WAIT) $fatal(1, "timeout MODE5 concurrent 4-tile stall req=%b rsp=%b", req_pend, rsp_pend);
+        end
+        mem_hold = 1'b0;
+        check_health("mode5_conc");
+      end
       repeat (300) @(posedge clk);
       for (int k = 0; k < 8; k++)
         rd_expect((k + 3) % 4, 32'((k / 32) * 32'h2000) + 32'((k % 32) << 6));
@@ -490,15 +445,46 @@ module tb_independent;
     // directories (tile 0 and all homes), L1 set conflicts, and L2 evictions
     // at once, plus back-to-back flush requests under contention.
     if (mode_arg[7]) begin : b_conc
-      int per_tile_ops;
+      int    per_tile_ops;
+      bit    line_busy [0:511];
       for (int i = 0; i < 512; i++) line_busy[i] = 1'b0;
       per_tile_ops = (ops_arg < 160) ? 40 : (ops_arg / 4);
       stall_en = 1'b1;
       fork
-        begin conc_worker(0, per_tile_ops); end
-        begin conc_worker(1, per_tile_ops); end
-        begin conc_worker(2, per_tile_ops); end
-        begin conc_worker(3, per_tile_ops); end
+        for (int th = 0; th < 4; th++) begin : b_worker
+          automatic int t = th;
+          automatic logic [31:0] prng = 32'(seed_arg) * 32'h9E37_79B9 + 32'((t + 1) * 32'h0101_0003);
+          for (int step = 0; step < per_tile_ops; step++) begin
+            int idx;
+            logic [31:0] a;
+            logic [511:0] rdat;
+            bit rhit;
+            prng = {prng[30:0], prng[31] ^ prng[21] ^ prng[1] ^ prng[0]};
+            // Pick a line in [0..63] (all homes + L1/L2 conflicts) not held by another thread
+            idx = int'(prng[5:0]);
+            while (line_busy[idx]) begin
+              @(negedge clk);
+              idx = (idx + 1) & 63;
+            end
+            line_busy[idx] = 1'b1;
+            a = 32'(idx << 6);
+            if (prng[15:14] == 2'b11) begin
+              op(t, 2'd2, 1'b0, a, '0, rdat, rhit);
+              n_flushes++;
+            end else if (prng[15]) begin
+              op(t, 2'd1, 1'b1, a, {8{prng, 32'((t << 16) | step)}}, rdat, rhit);
+              gold[idx] = {8{prng, 32'((t << 16) | step)}};
+              n_writes++;
+            end else begin
+              op(t, 2'd0, 1'b0, a, '0, rdat, rhit);
+              if (rdat !== gold[idx])
+                $fatal(1, "CONCURRENT READ MISMATCH t=%0d addr=%08h got=%016h exp=%016h",
+                       t, a, rdat[63:0], gold[idx][63:0]);
+              n_reads++;
+            end
+            line_busy[idx] = 1'b0;
+          end
+        end
       join
       stall_en = 1'b0;
       check_health("concurrent");

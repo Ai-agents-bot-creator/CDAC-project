@@ -6,6 +6,7 @@
 
 package tile_pkg;
   // 1x1 Single-Tile configuration (N = 1 -> 1 CPU tile)
+  /* verilator lint_off UNUSEDPARAM */
   localparam int N          = 1;
   localparam int TILE_COUNT = 1;
   localparam int TILE_ID_W  = 1;                     // Minimum 1-bit wire width for Tile 0
@@ -198,6 +199,7 @@ package tile_pkg;
       default: decode_core_req = CORE_RSVD;
     endcase
   endfunction
+  /* verilator lint_on UNUSEDPARAM */
 endpackage
 
 `endif

@@ -101,8 +101,7 @@ module formal_single_tile_top import tile_pkg::*; (
     .nic_vc_mismatch  (nic_vc_mismatch),
     .ovf_l1           (ovf_l1),
     .ovf_dir          (ovf_dir),
-    .ovf_nic          (ovf_nic),
-    .len_mismatch     (len_mismatch)
+    .ovf_nic          (ovf_nic)
   );
 
 `ifdef FORMAL
@@ -154,7 +153,7 @@ module formal_single_tile_top import tile_pkg::*; (
   end
 `endif
 
-  wire _unused_ok = &{1'b0, core_rsp_rdata, dir_owner, dir_sharers, 1'b0};
+  wire _unused_ok = &{1'b0, core_rsp_rdata, len_mismatch, dir_owner, dir_sharers, 1'b0};
 endmodule
 
 `endif

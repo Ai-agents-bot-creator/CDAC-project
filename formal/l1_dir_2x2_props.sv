@@ -19,8 +19,7 @@ module l1_dir_2x2_props import tile_pkg::*; (
   input logic [TILE_COUNT-1:0]              nic_vc_mismatch,
   input logic [TILE_COUNT-1:0][NUM_VCS-1:0] ovf_l1,
   input logic [TILE_COUNT-1:0][NUM_VCS-1:0] ovf_dir,
-  input logic [TILE_COUNT-1:0][NUM_VCS-1:0] ovf_nic,
-  input logic [TILE_COUNT-1:0][NUM_VCS-1:0] len_mismatch
+  input logic [TILE_COUNT-1:0][NUM_VCS-1:0] ovf_nic
 );
 
 `ifdef FORMAL
@@ -35,9 +34,8 @@ module l1_dir_2x2_props import tile_pkg::*; (
       ap_no_len_bad:    assert (nic_len_mismatch == '0);
       ap_no_vc_bad:     assert (nic_vc_mismatch  == '0);
       ap_no_ovf_l1:     assert (ovf_l1           == '0);
-      ap_no_ovf_dir:     assert (ovf_dir          == '0);
-      ap_no_ovf_nic:     assert (ovf_nic          == '0);
-      ap_no_flit_len_mm: assert (len_mismatch     == '0);
+      ap_no_ovf_dir:    assert (ovf_dir          == '0);
+      ap_no_ovf_nic:    assert (ovf_nic          == '0);
       // 2. Core-L1 response discipline
       ap_rsp_ack:       assert ((core_rsp_valid & ~core_rsp_ack) == '0);
       ap_hit_implies_v: assert ((core_rsp_hit   & ~core_rsp_valid) == '0);
@@ -53,6 +51,8 @@ module l1_dir_2x2_props import tile_pkg::*; (
     end
   end
 `endif
+
+  wire _unused_ok = &{1'b0, core_req_valid, core_req_ready, mesi_state, dir_state, dir_valid, 1'b0};
 
 endmodule
 

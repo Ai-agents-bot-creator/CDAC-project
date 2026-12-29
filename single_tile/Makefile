@@ -19,9 +19,14 @@ RTL_SRCS := \
 	rtl/single_tile_sys.sv \
 	rtl/single_tile_top.sv
 
-.PHONY: all sim sim_top vivado_sim cocotb formal synth synth_vivado clean
+VL_SIM ?= verilator --binary --timing -j 0 -Wno-fatal --public-flat-rw
 
-all: sim sim_top
+.PHONY: all lint sim sim_top sim_verilator sim_top_verilator vivado_sim cocotb formal synth synth_vivado clean
+
+all: sim_verilator sim_top_verilator
+
+lint:
+	verilator --lint-only -Wall --top-module single_tile_top $(RTL_SRCS)
 
 sim:
 	iverilog -g2012 -DIVERILOG -Wall -o sim_1x1_sys.vvp $(RTL_SRCS) tb/tb_single_tile.sv
@@ -30,6 +35,14 @@ sim:
 sim_top:
 	iverilog -g2012 -DIVERILOG -Wall -o sim_1x1_top.vvp $(RTL_SRCS) tb/tb_single_tile_top.sv
 	vvp sim_1x1_top.vvp
+
+sim_verilator:
+	$(VL_SIM) --top-module tb_single_tile --Mdir sim_build_verilator_sys -o sim_1x1_sys $(filter-out rtl/single_tile_top.sv,$(RTL_SRCS)) tb/tb_single_tile.sv
+	./sim_build_verilator_sys/sim_1x1_sys
+
+sim_top_verilator:
+	$(VL_SIM) --top-module tb_single_tile_top --Mdir sim_build_verilator_top -o sim_1x1_top $(RTL_SRCS) tb/tb_single_tile_top.sv
+	./sim_build_verilator_top/sim_1x1_top
 
 vivado_sim:
 	vivado -mode batch -source syn/fpga/vivado_sim.tcl
@@ -47,4 +60,4 @@ synth_vivado:
 	vivado -mode batch -source syn/fpga/vivado_synth.tcl
 
 clean:
-	rm -rf sim_1x1_*.vvp matrix_*.txt *.log *.jou formal/single_tile_* build_zedboard_1x1 tb/sim_build tb/results.xml
+	rm -rf sim_1x1_*.vvp sim_build_verilator_* matrix_*.txt *.log *.jou formal/single_tile_bmc* formal/single_tile_cover* formal/single_tile_prove* formal/single_tile build_zedboard_1x1 tb/sim_build tb/results.xml

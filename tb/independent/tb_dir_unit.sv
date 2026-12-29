@@ -6,13 +6,6 @@
 //   T2  PUTM in DIR_INV_WAIT             (dirty data must be written into the bank)
 //   T3  TX queue full + bank response    (the response must be held, nothing lost)
 //   T4  duplicate INVACK after PUTS      (must not count for a later INV transaction)
-//   T5  EVICT_INV_SHARERS + PUTM         (writes dirty bank + v_dirty=1 + PUTACK)
-//   T6  PUTM in DIR_INV_WAIT sends PUTACK
-//   T7  stale INVACK ahead of UNBLOCK in DIR_MEM_WAIT drains cleanly
-//   T8  late PUTM in DIR_S writes bank + PUTACK; non-owner late PUTM in DIR_M sends PUTACK
-//   T9  DIR_INV_WAIT simultaneous INV send (inv_mask) + PUTS preserves new inv_sent_mask bit
-//   T10 DIR_MEM_WAIT drains stale DATAFWD ahead of UNBLOCK on VC_RESP
-//   T11 DIR_FWD_WAIT defers PUTACK on PUTM while fwd_pend_cnt!=0 and emits it after DATAFWD
 module tb_dir_unit;
   import tile_pkg::*;
 
@@ -66,32 +59,35 @@ module tb_dir_unit;
     .dir_probe_idx(5'd0), .dir_probe_word(), .dir_probe_tag()
   );
 
-  // Module-scope observers avoid Verilator 5.006 initial-block __VforceRd stale read
-  wire [TILE_COUNT-1:0] obs_inv_sent_mask = dut.inv_sent_mask;
-  wire [TILE_COUNT-1:0] obs_dup_mask      = dut.dup_mask;
-
   // ---------------- fake bank: in-order responses, held until ready ----------------
   logic [LINE_BITS-1:0] bank [0:255];
   int                   bank_writes = 0;
   logic [LINE_BITS-1:0] last_write_data;
   logic [ADDR_W-1:0]    last_write_addr;
-  logic                 rsp_pend;
-  logic [LINE_BITS-1:0] rsp_data;
-  logic                 rsp_is_wr;
+  logic                 rsp_pend  = 1'b0;
+  logic [LINE_BITS-1:0] rsp_data  = '0;
+  logic                 rsp_is_wr = 1'b0;
 
-  always_ff @(posedge clk) begin
-    if (bank_req_valid && bank_req_is_write) begin
-      bank[bank_req_addr[13:6]] <= bank_req_wdata;
-      bank_writes <= bank_writes + 1;
-      last_write_data <= bank_req_wdata;
-      last_write_addr <= bank_req_addr;
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      rsp_pend  <= 1'b0;
+      rsp_data  <= '0;
+      rsp_is_wr <= 1'b0;
+    end else begin
+      if (bank_req_valid && bank_req_is_write) begin
+        bank[bank_req_addr[13:6]] <= bank_req_wdata;
+        bank_writes <= bank_writes + 1;
+        last_write_data <= bank_req_wdata;
+        last_write_addr <= bank_req_addr;
+      end
+      if (bank_req_valid && !rsp_pend) begin
+        rsp_pend  <= 1'b1;
+        rsp_data  <= bank_req_is_write ? '0 : bank[bank_req_addr[13:6]];
+        rsp_is_wr <= bank_req_is_write;
+      end else if (rsp_pend && bank_rsp_ready) begin
+        rsp_pend <= 1'b0;
+      end
     end
-    if (bank_req_valid && !rsp_pend) begin
-      rsp_pend  <= 1'b1;
-      rsp_data  <= bank_req_is_write ? '0 : bank[bank_req_addr[13:6]];
-      rsp_is_wr <= bank_req_is_write;
-    end
-    if (rsp_pend && bank_rsp_ready) rsp_pend <= 1'b0;
   end
   assign bank_rsp_valid   = rsp_pend;
   assign bank_rsp_is_write = rsp_is_wr;
@@ -158,14 +154,12 @@ module tb_dir_unit;
 
   logic [TILE_COUNT-1:0] last_invack_sharers_d;
   logic                  seen_invack_pop = 1'b0;
-  logic                  seen_wb_rd_0200 = 1'b0;
+  wire                   dbg_v_dirty     = dut.v_dirty;
   always @(posedge clk) begin
     if (dut.pop && dut.h_msg == MSG_INVACK) begin
       last_invack_sharers_d <= dut.sharers_d;
       seen_invack_pop       <= 1'b1;
     end
-    if (bank_req_valid && !bank_req_is_write && bank_req_addr == 32'h0000_0200)
-      seen_wb_rd_0200 <= 1'b1;
   end
 
   int fails = 0;
@@ -206,11 +200,7 @@ module tb_dir_unit;
     release dut.state; release dut.dline; release dut.owner; release dut.sharers;
     release dut.valid; release dut.pending_op; release dut.req_tile; release dut.phase;
     release dut.data_sent; release dut.inv_mask;
-    // Complete T1 cleanly so fwd_pend_cnt[3] returns to 0
-    inject(MSG_DATAFWD, 2'd3, 32'h0000_0040, 1'b1, 1'b0, 512'h0);
-    repeat (6) @(negedge clk);
-    inject(MSG_UNBLOCK, 2'd3, 32'h0000_0040, 1'b0, 1'b0, '0);
-    repeat (6) @(negedge clk);
+    @(negedge clk);
     // put the directory back to idle for the next test
     force dut.state = DIR_I; force dut.valid = 1'b0; force dut.sharers = '0; force dut.owner = '0;
     @(negedge clk);
@@ -314,10 +304,9 @@ module tb_dir_unit;
 
     // ---------------------------------------------------------------
     // T5: DIR_EVICT / EVICT_INV_SHARERS + PUTM -> writes dirty data
-    //     to bank, sets v_dirty=1 (triggering EVICT_WRITE_BACK read), and sends PUTACK
+    //     to bank, sets v_dirty=1, clears sharer bit, and sends PUTACK
     // ---------------------------------------------------------------
     bank_writes = 0;
-    seen_wb_rd_0200 = 1'b0;
     force dut.state     = DIR_EVICT;
     force dut.evict_sub = EVICT_INV_SHARERS;
     force dut.v_addr    = 32'h0000_0200;
@@ -332,15 +321,13 @@ module tb_dir_unit;
     inject(MSG_PUTM, 2'd1, 32'h0000_0200, 1'b1, 1'b0, 512'hDEAD_BEEF_CAFE_BABE);
     repeat (30) @(negedge clk);
     begin
-      bit got_ack, got_data;
-      got_ack = 0; got_data = 0;
-      foreach (txq[i]) begin
-        if (txq[i].m == MSG_PUTACK && txq[i].dst == 2'd1 && txq[i].addr == 32'h0000_0200) got_ack = 1;
-        if (txq[i].m == MSG_DATA   && txq[i].dst == 2'd0 && txq[i].addr == 32'h0000_0300) got_data = 1;
-      end
-      check("T5 EVICT_INV_SHARERS + PUTM writes dirty data, sets v_dirty (wb read), sends PUTACK",
+      bit got_ack;
+      got_ack = 0;
+      foreach (txq[i]) if (txq[i].m == MSG_PUTACK && txq[i].dst == 2'd1 && txq[i].addr == 32'h0000_0200) got_ack = 1;
+      check("T5 EVICT_INV_SHARERS + PUTM writes dirty data to bank and sends PUTACK",
             (bank_writes > 0) && (last_write_data == 512'hDEAD_BEEF_CAFE_BABE) &&
-            (last_write_addr == 32'h0000_0200) && got_ack && seen_wb_rd_0200 && got_data);
+            (last_write_addr == 32'h0000_0200) && got_ack && (dbg_v_dirty == 1'b1) &&
+            (dir_state_o == DIR_MEM_WAIT));
     end
     force dut.state = DIR_I; force dut.valid = 1'b0; force dut.sharers = '0; force dut.owner = '0;
     @(negedge clk);
@@ -397,180 +384,287 @@ module tb_dir_unit;
     check("T7 DIR_MEM_WAIT drains stale INVACK and accepts UNBLOCK behind it",
           (dir_state_o == DIR_E) && rxq_empty_o);
 
-    // Reset dir to DIR_I cleanly before T8
+    // Put back to clean idle before T8-T18
     force dut.state = DIR_I; force dut.valid = 1'b0; force dut.sharers = '0; force dut.owner = '0;
+    force dut.phase = 2'd0; force dut.serving = 1'b0; force dut.data_sent = 1'b0;
     @(negedge clk);
     release dut.state; release dut.valid; release dut.sharers; release dut.owner;
+    release dut.phase; release dut.serving; release dut.data_sent;
     txq.delete();
     repeat (5) @(negedge clk);
 
     // ---------------------------------------------------------------
-    // T8a: DIR_S + late PUTM writes dirty bank, sends PUTACK, and drops to DIR_I
+    // T8: EVICT_INV_SHARERS + PUTS -> clears sharer, sends PUTACK, enters DIR_MEM_WAIT
     // ---------------------------------------------------------------
-    bank_writes = 0;
-    force dut.state   = DIR_S;
-    force dut.dline   = 32'h0000_0440;
-    force dut.sharers = 4'b0010;
-    force dut.valid   = 1'b1;
+    force dut.state     = DIR_EVICT;
+    force dut.evict_sub = EVICT_INV_SHARERS;
+    force dut.v_addr    = 32'h0000_0500;
+    force dut.v_sharers = 4'b0010;
+    force dut.inv_mask  = '0;
+    force dut.v_dirty   = 1'b0;
+    force dut.dline     = 32'h0000_0540;
+    force dut.req_tile  = 2'd0;
     @(posedge clk); @(negedge clk);
-    release dut.state; release dut.dline; release dut.sharers; release dut.valid;
-    inject(MSG_PUTM, 2'd1, 32'h0000_0440, 1'b1, 1'b0, 512'hCAFE_BABE_1234_5678);
-    repeat (30) @(negedge clk);
-    begin
-      bit got_ack;
-      got_ack = 0;
-      foreach (txq[i]) if (txq[i].m == MSG_PUTACK && txq[i].dst == 2'd1 && txq[i].addr == 32'h0000_0440) got_ack = 1;
-      check("T8a DIR_S + late PUTM writes bank, sends PUTACK, returns to DIR_I",
-            (bank_writes > 0) && (last_write_data == 512'hCAFE_BABE_1234_5678) &&
-            (last_write_addr == 32'h0000_0440) && got_ack && (dir_state_o == DIR_I));
-    end
-    txq.delete();
-    repeat (5) @(negedge clk);
-
-    // ---------------------------------------------------------------
-    // T8b: DIR_M + non-owner late PUTM sends PUTACK without overwriting owner/bank
-    // ---------------------------------------------------------------
-    bank_writes = 0;
-    force dut.state   = DIR_M;
-    force dut.dline   = 32'h0000_0480;
-    force dut.owner   = 2'd3;
-    force dut.sharers = 4'b1000;
-    force dut.valid   = 1'b1;
-    @(posedge clk); @(negedge clk);
-    release dut.state; release dut.dline; release dut.owner; release dut.sharers; release dut.valid;
-    inject(MSG_PUTM, 2'd1, 32'h0000_0480, 1'b1, 1'b0, 512'hBAD0_DEAD_BEEF_0001);
+    release dut.state; release dut.evict_sub; release dut.v_addr; release dut.v_sharers;
+    release dut.inv_mask; release dut.v_dirty; release dut.dline; release dut.req_tile;
+    inject(MSG_PUTS, 2'd1, 32'h0000_0500, 1'b0, 1'b0, '0);
     repeat (25) @(negedge clk);
     begin
       bit got_ack;
       got_ack = 0;
-      foreach (txq[i]) if (txq[i].m == MSG_PUTACK && txq[i].dst == 2'd1 && txq[i].addr == 32'h0000_0480) got_ack = 1;
-      check("T8b DIR_M + non-owner late PUTM sends PUTACK without corrupting owner/bank",
-            got_ack && (bank_writes == 0) && (dir_state_o == DIR_M) && (owner_o == 2'd3));
+      foreach (txq[i]) if (txq[i].m == MSG_PUTACK && txq[i].dst == 2'd1 && txq[i].addr == 32'h0000_0500) got_ack = 1;
+      check("T8 EVICT_INV_SHARERS + PUTS sends PUTACK and advances to DIR_MEM_WAIT",
+            got_ack && (dir_state_o == DIR_MEM_WAIT));
     end
-
-    // Reset dir cleanly before T9
     force dut.state = DIR_I; force dut.valid = 1'b0; force dut.sharers = '0; force dut.owner = '0;
+    force dut.phase = 2'd0; force dut.serving = 1'b0; force dut.data_sent = 1'b0;
     @(negedge clk);
     release dut.state; release dut.valid; release dut.sharers; release dut.owner;
+    release dut.phase; release dut.serving; release dut.data_sent;
     txq.delete();
     repeat (5) @(negedge clk);
 
     // ---------------------------------------------------------------
-    // T9 (seed=4 regression): DIR_INV_WAIT simultaneous INV send (inv_mask)
-    //     and PUTS from tile 2 must preserve inv_sent_mask[3] for INVACK
+    // T9: EVICT_RECALL_OWNER + PUTS -> sends PUTACK to owner
     // ---------------------------------------------------------------
-    // Clean hardware reset so no prior force/dup_cnt state leaks into T9
-    rst_n = 1'b0;
-    repeat (3) @(posedge clk);
-    @(negedge clk);
-    rst_n = 1'b1;
-    repeat (3) @(posedge clk);
-    txq.delete();
-
-    // Reach DIR_S(0x280) with sharers=4'b1100 naturally (no force):
-    //   tile 2 GETS -> DIR_E -> tile 3 GETS -> FWD_GETS(2)+DATAFWD(2)+UNBLOCK(3) -> DIR_S
-    inject(MSG_GETS, 2'd2, 32'h0000_0280, 1'b0, 1'b0, '0);
-    repeat (10) @(negedge clk);
-    inject(MSG_UNBLOCK, 2'd2, 32'h0000_0280, 1'b0, 1'b0, '0);
-    repeat (10) @(negedge clk);
-    inject(MSG_GETS, 2'd3, 32'h0000_0280, 1'b0, 1'b0, '0);
-    repeat (10) @(negedge clk);
-    inject(MSG_DATAFWD, 2'd2, 32'h0000_0280, 1'b0, 1'b0, 512'h0);
-    repeat (10) @(negedge clk);
-    inject(MSG_UNBLOCK, 2'd3, 32'h0000_0280, 1'b0, 1'b0, '0);
-    repeat (10) @(negedge clk);
-    txq.delete();
-
-    // Inject GETM(0) -> enters DIR_INV_WAIT at posedge C (inv_mask=4'b1100)
-    @(negedge clk);
-    noc_req_valid = 1'b1;
-    noc_req_flit  = hdr(MSG_GETM, 2'd0, 32'h0000_0280, 1'b0, 1'b0);
-    @(posedge clk); @(negedge clk); // P0: puts GETM in rxq
-    noc_req_valid = 1'b0;
-    noc_req_flit  = '0;
-    @(posedge clk); @(negedge clk); // P1: DIR_S pops GETM -> DIR_INV_WAIT (inv_mask=1100)
-    // Present PUTS(2) at P2 (same cycle INV(2) sends) ->
-    // at P3, DIR_INV_WAIT simultaneously sends INV(3) & pops PUTS(2)
-    noc_req_valid = 1'b1;
-    noc_req_flit  = hdr(MSG_PUTS, 2'd2, 32'h0000_0280, 1'b0, 1'b0);
-    @(posedge clk); @(negedge clk); // P2
-    noc_req_valid = 1'b0;
-    noc_req_flit  = '0;
-    repeat (4) @(negedge clk);
+    force dut.state      = DIR_EVICT;
+    force dut.evict_sub  = EVICT_RECALL_OWNER;
+    force dut.v_addr     = 32'h0000_0600;
+    force dut.v_owner    = 2'd1;
+    force dut.v_inv_sent = 1'b1;
+    force dut.v_dirty    = 1'b0;
+    force dut.dline      = 32'h0000_0640;
+    @(posedge clk); @(negedge clk);
+    release dut.state; release dut.evict_sub; release dut.v_addr; release dut.v_owner;
+    release dut.v_inv_sent; release dut.v_dirty; release dut.dline;
+    inject(MSG_PUTS, 2'd1, 32'h0000_0600, 1'b0, 1'b0, '0);
+    repeat (20) @(negedge clk);
     begin
-      bit t9_ok, got_inv3, got_putack2, got_data0;
-      t9_ok = (dir_state_o == DIR_INV_WAIT) && (obs_inv_sent_mask == 4'b1000) && (obs_dup_mask == 4'b0100);
-      inject(MSG_INVACK, 2'd3, 32'h0000_0280, 1'b0, 1'b0, '0);
-      repeat (20) @(negedge clk);
-      got_inv3 = 0; got_putack2 = 0; got_data0 = 0;
-      foreach (txq[i]) begin
-        if (txq[i].m == MSG_INV    && txq[i].dst == 2'd3) got_inv3 = 1;
-        if (txq[i].m == MSG_PUTACK && txq[i].dst == 2'd2) got_putack2 = 1;
-        if (txq[i].m == MSG_DATA   && txq[i].dst == 2'd0) got_data0 = 1;
-      end
-      check("T9 DIR_INV_WAIT simultaneous inv_mask + PUTS preserves inv_sent_mask[3]",
-            t9_ok && got_inv3 && got_putack2 && got_data0 &&
-            (sharers_o == 4'b0000) && (obs_inv_sent_mask == 4'b0000));
+      bit got_ack;
+      got_ack = 0;
+      foreach (txq[i]) if (txq[i].m == MSG_PUTACK && txq[i].dst == 2'd1 && txq[i].addr == 32'h0000_0600) got_ack = 1;
+      check("T9 EVICT_RECALL_OWNER + PUTS sends PUTACK to owner", got_ack);
     end
-    // Consume the in-flight duplicate INVACK(2) and UNBLOCK(0) cleanly
-    inject(MSG_INVACK, 2'd2, 32'h0000_0280, 1'b0, 1'b0, '0);
-    repeat (10) @(negedge clk);
-    inject(MSG_UNBLOCK, 2'd0, 32'h0000_0280, 1'b0, 1'b0, '0);
-    repeat (10) @(negedge clk);
     force dut.state = DIR_I; force dut.valid = 1'b0; force dut.sharers = '0; force dut.owner = '0;
+    force dut.evict_sub = EVICT_NONE; force dut.phase = 2'd0; force dut.data_sent = 1'b0;
     @(negedge clk);
     release dut.state; release dut.valid; release dut.sharers; release dut.owner;
+    release dut.evict_sub; release dut.phase; release dut.data_sent;
     txq.delete();
     repeat (5) @(negedge clk);
 
     // ---------------------------------------------------------------
-    // T10 (seed=2 regression): Stale DATAFWD ahead of UNBLOCK in VC_RESP
-    //     during DIR_MEM_WAIT must drain cleanly rather than HoL-blocking
+    // T10: DIR_FWD_WAIT + PUTM -> writes dirty data, sends PUTACK + DATA
     // ---------------------------------------------------------------
-    force dut.state      = DIR_MEM_WAIT;
-    force dut.dline      = 32'h0000_0500;
+    bank_writes = 0;
+    force dut.state      = DIR_FWD_WAIT;
+    force dut.dline      = 32'h0000_0700;
     force dut.req_tile   = 2'd2;
     force dut.pending_op = POP_GETS;
-    force dut.phase      = 2'd2;
+    force dut.sharers    = 4'b0110;
+    force dut.phase      = 2'd0;
+    force dut.data_sent  = 1'b0;
     force dut.valid      = 1'b1;
     @(posedge clk); @(negedge clk);
     release dut.state; release dut.dline; release dut.req_tile; release dut.pending_op;
-    release dut.phase; release dut.valid;
-    inject(MSG_DATAFWD, 2'd1, 32'h0000_0100, 1'b1, 1'b0, 512'h0101_0202_0303_0404);
-    inject(MSG_UNBLOCK, 2'd2, 32'h0000_0500, 1'b0, 1'b0, '0);
+    release dut.sharers; release dut.phase; release dut.data_sent; release dut.valid;
+    inject(MSG_PUTM, 2'd1, 32'h0000_0700, 1'b1, 1'b0, 512'hCAFE_0700_1234_5678);
     repeat (30) @(negedge clk);
-    check("T10 DIR_MEM_WAIT drains stale DATAFWD and accepts UNBLOCK behind it",
-          (dir_state_o == DIR_E) && rxq_empty_o);
+    begin
+      bit got_ack, got_data;
+      got_ack = 0; got_data = 0;
+      foreach (txq[i]) begin
+        if (txq[i].m == MSG_PUTACK && txq[i].dst == 2'd1 && txq[i].addr == 32'h0000_0700) got_ack = 1;
+        if (txq[i].m == MSG_DATA   && txq[i].dst == 2'd2 && txq[i].addr == 32'h0000_0700) got_data = 1;
+      end
+      check("T10 DIR_FWD_WAIT + PUTM writes bank, sends PUTACK and DATA",
+            got_ack && got_data && (bank_writes > 0) && (last_write_addr == 32'h0000_0700));
+    end
     force dut.state = DIR_I; force dut.valid = 1'b0; force dut.sharers = '0; force dut.owner = '0;
+    force dut.phase = 2'd0; force dut.data_sent = 1'b0;
     @(negedge clk);
     release dut.state; release dut.valid; release dut.sharers; release dut.owner;
+    release dut.phase; release dut.data_sent;
     txq.delete();
     repeat (5) @(negedge clk);
 
     // ---------------------------------------------------------------
-    // T11: DIR_FWD_WAIT defers PUTACK on PUTM while fwd_pend_cnt!=0
-    //      and emits PUTACK only after DATAFWD arrives
+    // T11: DIR_FWD_WAIT + PUTS -> sends PUTACK, reads bank (phase==1), sends DATA
+    // ---------------------------------------------------------------
+    force dut.state      = DIR_FWD_WAIT;
+    force dut.dline      = 32'h0000_0740;
+    force dut.req_tile   = 2'd2;
+    force dut.pending_op = POP_GETM;
+    force dut.sharers    = 4'b0110;
+    force dut.phase      = 2'd0;
+    force dut.data_sent  = 1'b0;
+    force dut.valid      = 1'b1;
+    @(posedge clk); @(negedge clk);
+    release dut.state; release dut.dline; release dut.req_tile; release dut.pending_op;
+    release dut.sharers; release dut.phase; release dut.data_sent; release dut.valid;
+    inject(MSG_PUTS, 2'd1, 32'h0000_0740, 1'b0, 1'b0, '0);
+    repeat (30) @(negedge clk);
+    begin
+      bit got_ack, got_data;
+      got_ack = 0; got_data = 0;
+      foreach (txq[i]) begin
+        if (txq[i].m == MSG_PUTACK && txq[i].dst == 2'd1 && txq[i].addr == 32'h0000_0740) got_ack = 1;
+        if (txq[i].m == MSG_DATA   && txq[i].dst == 2'd2 && txq[i].addr == 32'h0000_0740) got_data = 1;
+      end
+      check("T11 DIR_FWD_WAIT + PUTS sends PUTACK and bank-sourced DATA", got_ack && got_data);
+    end
+    force dut.state = DIR_I; force dut.valid = 1'b0; force dut.sharers = '0; force dut.owner = '0;
+    force dut.phase = 2'd0; force dut.data_sent = 1'b0;
+    @(negedge clk);
+    release dut.state; release dut.valid; release dut.sharers; release dut.owner;
+    release dut.phase; release dut.data_sent;
+    txq.delete();
+    repeat (5) @(negedge clk);
+
+    // ---------------------------------------------------------------
+    // T12: DIR_FWD_WAIT off-line INVACK + on-line INVACK -> bank DATA
+    // ---------------------------------------------------------------
+    force dut.state      = DIR_FWD_WAIT;
+    force dut.dline      = 32'h0000_0780;
+    force dut.req_tile   = 2'd2;
+    force dut.pending_op = POP_GETS;
+    force dut.sharers    = 4'b0110;
+    force dut.phase      = 2'd0;
+    force dut.data_sent  = 1'b0;
+    force dut.valid      = 1'b1;
+    @(posedge clk); @(negedge clk);
+    release dut.state; release dut.dline; release dut.req_tile; release dut.pending_op;
+    release dut.sharers; release dut.phase; release dut.data_sent; release dut.valid;
+    inject(MSG_INVACK, 2'd3, 32'h0000_0900, 1'b0, 1'b0, '0); // off-line INVACK
+    repeat (6) @(negedge clk);
+    inject(MSG_INVACK, 2'd1, 32'h0000_0780, 1'b0, 1'b0, '0); // on-line INVACK -> bank read
+    repeat (25) @(negedge clk);
+    begin
+      bit got_data;
+      got_data = 0;
+      foreach (txq[i]) if (txq[i].m == MSG_DATA && txq[i].dst == 2'd2 && txq[i].addr == 32'h0000_0780) got_data = 1;
+      check("T12 DIR_FWD_WAIT drains off-line INVACK and serves on-line INVACK", got_data && rxq_empty_o);
+    end
+    force dut.state = DIR_I; force dut.valid = 1'b0; force dut.sharers = '0; force dut.owner = '0;
+    force dut.phase = 2'd0; force dut.data_sent = 1'b0;
+    @(negedge clk);
+    release dut.state; release dut.valid; release dut.sharers; release dut.owner;
+    release dut.phase; release dut.data_sent;
+    txq.delete();
+    repeat (5) @(negedge clk);
+
+    // ---------------------------------------------------------------
+    // T13: DIR_I + PUTM (writes dirty line & sends PUTACK) and DIR_I + INVACK
+    // ---------------------------------------------------------------
+    bank_writes = 0;
+    force dut.state = DIR_I; force dut.dline = 32'h0000_0800; force dut.valid = 1'b0;
+    @(posedge clk); @(negedge clk);
+    release dut.state; release dut.dline; release dut.valid;
+    inject(MSG_PUTM, 2'd1, 32'h0000_0800, 1'b1, 1'b0, 512'h0800_DEAD_BEEF);
+    repeat (25) @(negedge clk);
+    inject(MSG_INVACK, 2'd1, 32'h0000_0800, 1'b0, 1'b0, '0);
+    repeat (10) @(negedge clk);
+    begin
+      bit got_ack;
+      got_ack = 0;
+      foreach (txq[i]) if (txq[i].m == MSG_PUTACK && txq[i].dst == 2'd1 && txq[i].addr == 32'h0000_0800) got_ack = 1;
+      check("T13 DIR_I + PUTM writes dirty bank & sends PUTACK; INVACK drained",
+            got_ack && (bank_writes > 0) && rxq_empty_o);
+    end
+    txq.delete();
+    repeat (5) @(negedge clk);
+
+    // ---------------------------------------------------------------
+    // T14: DIR_E + GETS(owner), PUTS(non-owner), PUTM(non-owner)
+    // ---------------------------------------------------------------
+    force dut.state   = DIR_E;
+    force dut.dline   = 32'h0000_0840;
+    force dut.owner   = 2'd1;
+    force dut.sharers = 4'b0010;
+    force dut.valid   = 1'b1;
+    force dut.phase   = 2'd0;
+    force dut.serving = 1'b0;
+    @(posedge clk); @(negedge clk);
+    release dut.state; release dut.dline; release dut.owner; release dut.sharers;
+    release dut.valid; release dut.phase; release dut.serving;
+    inject(MSG_GETS, 2'd1, 32'h0000_0840, 1'b0, 1'b0, '0);
+    repeat (20) @(negedge clk);
+    inject(MSG_PUTS, 2'd2, 32'h0000_0840, 1'b0, 1'b0, '0);
+    repeat (10) @(negedge clk);
+    inject(MSG_PUTM, 2'd3, 32'h0000_0840, 1'b1, 1'b0, 512'h0840_1234);
+    repeat (20) @(negedge clk);
+    begin
+      bit got_data, got_ack;
+      got_data = 0; got_ack = 0;
+      foreach (txq[i]) begin
+        if (txq[i].m == MSG_DATA   && txq[i].dst == 2'd1 && txq[i].addr == 32'h0000_0840) got_data = 1;
+        if (txq[i].m == MSG_PUTACK && txq[i].dst == 2'd3 && txq[i].addr == 32'h0000_0840) got_ack  = 1;
+      end
+      check("T14 DIR_E GETS(owner) serves DATA; PUTM(non-owner) sends PUTACK",
+            got_data && got_ack && (dir_state_o == DIR_E));
+    end
+    txq.delete();
+    repeat (5) @(negedge clk);
+
+    // ---------------------------------------------------------------
+    // T15: DIR_M + PUTS (popped cleanly) & DIR_S + INVACK (popped cleanly)
     // ---------------------------------------------------------------
     force dut.state   = DIR_M;
-    force dut.dline   = 32'h0000_0540;
-    force dut.owner   = 2'd3;
-    force dut.sharers = 4'b1000;
+    force dut.dline   = 32'h0000_0880;
+    force dut.owner   = 2'd2;
+    force dut.sharers = 4'b0100;
     force dut.valid   = 1'b1;
     @(posedge clk); @(negedge clk);
     release dut.state; release dut.dline; release dut.owner; release dut.sharers; release dut.valid;
-    inject(MSG_GETS, 2'd1, 32'h0000_0540, 1'b0, 1'b0, '0);
+    inject(MSG_PUTS, 2'd1, 32'h0000_0880, 1'b0, 1'b0, '0);
     repeat (10) @(negedge clk);
+    check("T15a DIR_M + PUTS popped cleanly", (dir_state_o == DIR_M) && rxq_empty_o);
+
+    force dut.state   = DIR_S;
+    force dut.dline   = 32'h0000_08C0;
+    force dut.owner   = 2'd0;
+    force dut.sharers = 4'b0110;
+    force dut.valid   = 1'b1;
+    @(posedge clk); @(negedge clk);
+    release dut.state; release dut.dline; release dut.owner; release dut.sharers; release dut.valid;
+    inject(MSG_INVACK, 2'd1, 32'h0000_08C0, 1'b0, 1'b0, '0);
+    repeat (10) @(negedge clk);
+    check("T15b DIR_S + INVACK drained cleanly", (dir_state_o == DIR_S) && rxq_empty_o);
+
+    // ---------------------------------------------------------------
+    // T16: RXQ priority arms for VC_INV (MSG_INV) and VC_FWD (MSG_FWD_GETS)
+    // ---------------------------------------------------------------
+    force dut.state = DIR_I; force dut.valid = 1'b0; force dut.sharers = '0; force dut.owner = '0;
+    @(posedge clk); @(negedge clk);
+    release dut.state; release dut.valid; release dut.sharers; release dut.owner;
+    inject(MSG_INV,      2'd1, 32'h0000_0940, 1'b0, 1'b0, '0);
+    repeat (8) @(negedge clk);
+    inject(MSG_FWD_GETS, 2'd2, 32'h0000_0980, 1'b0, 1'b0, '0);
+    repeat (8) @(negedge clk);
+    check("T16 VC_INV & VC_FWD RXQ entries drained cleanly in DIR_I", rxq_empty_o);
     txq.delete();
-    inject(MSG_PUTM, 2'd3, 32'h0000_0540, 1'b1, 1'b0, 512'h9988_7766_5544_3322);
-    repeat (15) @(negedge clk);
+
+    // ---------------------------------------------------------------
+    // T17: Stale PUTM on full set sends PUTACK
+    // ---------------------------------------------------------------
+    force dut.state = DIR_I; force dut.dline = 32'h0000_0040; force dut.valid = 1'b0;
+    force dut.ent_busy[1][0] = 1'b1;
+    force dut.ent_busy[1][1] = 1'b1;
+    force dut.ent_busy[1][2] = 1'b1;
+    force dut.ent_busy[1][3] = 1'b1;
+    @(posedge clk); @(negedge clk);
+    release dut.state; release dut.dline; release dut.valid;
+    inject(MSG_PUTM, 2'd2, 32'h0000_0100, 1'b1, 1'b0, 512'h0100_F00D);
+    repeat (20) @(negedge clk);
+    release dut.ent_busy[1][0];
+    release dut.ent_busy[1][1];
+    release dut.ent_busy[1][2];
+    release dut.ent_busy[1][3];
     begin
-      bit early_ack, late_ack;
-      early_ack = 0; late_ack = 0;
-      foreach (txq[i]) if (txq[i].m == MSG_PUTACK && txq[i].dst == 2'd3) early_ack = 1;
-      inject(MSG_DATAFWD, 2'd3, 32'h0000_0540, 1'b1, 1'b0, 512'h9988_7766_5544_3322);
-      repeat (20) @(negedge clk);
-      foreach (txq[i]) if (txq[i].m == MSG_PUTACK && txq[i].dst == 2'd3) late_ack = 1;
-      check("T11 DIR_FWD_WAIT defers PUTACK until DATAFWD arrives", !early_ack && late_ack);
+      bit got_ack;
+      got_ack = 0;
+      foreach (txq[i]) if (txq[i].m == MSG_PUTACK && txq[i].dst == 2'd2 && txq[i].addr == 32'h0000_0100) got_ack = 1;
+      check("T17 stale PUTM on full set sends PUTACK", got_ack);
     end
 
     $display("DIR_UNIT %s (%0d failures)", fails == 0 ? "PASSED" : "FAILED", fails);

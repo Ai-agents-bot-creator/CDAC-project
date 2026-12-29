@@ -1,4 +1,5 @@
 node_modules/
+tb/independent/sim_build*/
 build/
 dist/
 coverage/
@@ -6,3 +7,7 @@ coverage/
 *.log
 .env*
 !.env.example
+
+.Xil/
+build_zedboard/
+clockInfo.txt

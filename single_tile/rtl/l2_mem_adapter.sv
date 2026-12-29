@@ -265,7 +265,7 @@ module l2_mem_adapter import tile_pkg::*; (
     end
   end
 
-  wire _unused = &{1'b0, dir_req_wstrb, 1'b0};
+  wire _unused = &{1'b0, dir_req_wstrb, victim_tag, bank_accept_addr, 1'b0};
 endmodule
 
 `endif

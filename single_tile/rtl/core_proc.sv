@@ -152,6 +152,8 @@ module core_proc import tile_pkg::*; #(
           endcase
         end
       end
+      wire _unused_st = &{1'b0, ext_req_valid, ext_req_type, ext_req_addr,
+                          ext_req_wdata, ext_req_wline, ext_evict_valid, 1'b0};
     end else begin : g_ext
       assign req_valid    = ext_req_valid;
       assign req_type     = ext_req_type;
@@ -166,7 +168,8 @@ module core_proc import tile_pkg::*; #(
       assign demo_fail    = 1'b0;
       assign chk_data     = 1'b0;
       assign chk_miss     = 1'b0;
-      wire _unused_ext = &{1'b0, req_ready, rsp_valid, rsp_rdata, rsp_line, rsp_hit, rsp_ack, 1'b0};
+      wire _unused_ext = &{1'b0, clk, rst_n, timer, req_ready, rsp_valid,
+                           rsp_rdata, rsp_line, rsp_hit, rsp_ack, 1'b0};
     end
   endgenerate
 endmodule

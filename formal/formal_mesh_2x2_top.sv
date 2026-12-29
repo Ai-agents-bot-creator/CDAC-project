@@ -109,8 +109,7 @@ module formal_mesh_2x2_top import tile_pkg::*; (
     .nic_vc_mismatch  (nic_vc_mismatch),
     .ovf_l1           (ovf_l1),
     .ovf_dir          (ovf_dir),
-    .ovf_nic          (ovf_nic),
-    .len_mismatch     (len_mismatch)
+    .ovf_nic          (ovf_nic)
   );
 
 `ifdef FORMAL
@@ -167,7 +166,7 @@ module formal_mesh_2x2_top import tile_pkg::*; (
   end
 `endif
 
-  wire _unused_ok = &{1'b0, core_rsp_rdata, nic_credit, router_credit,
+  wire _unused_ok = &{1'b0, core_rsp_rdata, len_mismatch, nic_credit, router_credit,
                       dir_owner, dir_sharers, mesh_in_credit_ret, 1'b0};
 endmodule
 

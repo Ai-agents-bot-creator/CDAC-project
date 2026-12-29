@@ -53,77 +53,80 @@ module tb_single_tile;
 
   task automatic issue_write(input logic [ADDR_W-1:0] addr, input logic [LINE_BITS-1:0] data);
     int wd;
+    @(negedge clk);
+    core_req_valid[0]    = 1'b1;
+    core_req_type[0]     = CORE_STORE;
+    core_req_is_write[0] = 1'b1;
+    core_req_addr[0]     = addr;
+    core_req_wdata[0]    = data;
     wd = 0;
-    while (!core_req_ready[0]) begin
+    do begin
       @(posedge clk);
       wd++;
       if (wd > 2000) $fatal(1, "Timeout waiting for core_req_ready on write");
-    end
-    @(posedge clk);
-    core_req_valid[0]    <= 1'b1;
-    core_req_type[0]     <= CORE_STORE;
-    core_req_is_write[0] <= 1'b1;
-    core_req_addr[0]     <= addr;
-    core_req_wdata[0]    <= data;
-    @(posedge clk);
-    core_req_valid[0]    <= 1'b0;
+    end while (!core_req_ready[0]);
+    @(negedge clk);
+    core_req_valid[0]    = 1'b0;
     wd = 0;
     while (!core_rsp_valid[0]) begin
-      @(posedge clk);
+      @(negedge clk);
       wd++;
       if (wd > 2000) $fatal(1, "Timeout waiting for core_rsp_valid on write");
     end
     if (!core_rsp_ack[0]) $fatal(1, "Missing rsp_ack on store");
+    @(negedge clk);
   endtask
 
   task automatic issue_read(input logic [ADDR_W-1:0] addr, output logic [LINE_BITS-1:0] rdata, output logic hit);
     int wd;
+    @(negedge clk);
+    core_req_valid[0]    = 1'b1;
+    core_req_type[0]     = CORE_LOAD;
+    core_req_is_write[0] = 1'b0;
+    core_req_addr[0]     = addr;
     wd = 0;
-    while (!core_req_ready[0]) begin
+    do begin
       @(posedge clk);
       wd++;
       if (wd > 2000) $fatal(1, "Timeout waiting for core_req_ready on read");
-    end
-    @(posedge clk);
-    core_req_valid[0]    <= 1'b1;
-    core_req_type[0]     <= CORE_LOAD;
-    core_req_is_write[0] <= 1'b0;
-    core_req_addr[0]     <= addr;
-    @(posedge clk);
-    core_req_valid[0]    <= 1'b0;
+    end while (!core_req_ready[0]);
+    @(negedge clk);
+    core_req_valid[0]    = 1'b0;
     wd = 0;
     while (!core_rsp_valid[0]) begin
-      @(posedge clk);
+      @(negedge clk);
       wd++;
       if (wd > 2000) $fatal(1, "Timeout waiting for core_rsp_valid on read");
     end
     if (!core_rsp_ack[0]) $fatal(1, "Missing rsp_ack on load");
     rdata = core_rsp_rdata[0];
     hit   = core_rsp_hit[0];
+    @(negedge clk);
   endtask
 
   task automatic issue_flush(input logic [ADDR_W-1:0] addr);
     int wd;
+    @(negedge clk);
+    core_req_valid[0]    = 1'b1;
+    core_req_type[0]     = CORE_FLUSH;
+    core_req_is_write[0] = 1'b0;
+    core_req_addr[0]     = addr;
     wd = 0;
-    while (!core_req_ready[0]) begin
+    do begin
       @(posedge clk);
       wd++;
       if (wd > 2000) $fatal(1, "Timeout waiting for core_req_ready on flush");
-    end
-    @(posedge clk);
-    core_req_valid[0]    <= 1'b1;
-    core_req_type[0]     <= CORE_FLUSH;
-    core_req_is_write[0] <= 1'b0;
-    core_req_addr[0]     <= addr;
-    @(posedge clk);
-    core_req_valid[0]    <= 1'b0;
+    end while (!core_req_ready[0]);
+    @(negedge clk);
+    core_req_valid[0]    = 1'b0;
     wd = 0;
     while (!core_rsp_valid[0]) begin
-      @(posedge clk);
+      @(negedge clk);
       wd++;
       if (wd > 2000) $fatal(1, "Timeout waiting for core_rsp_valid on flush");
     end
     if (!core_rsp_ack[0]) $fatal(1, "Missing rsp_ack on flush");
+    @(negedge clk);
   endtask
 
   function automatic logic [31:0] lfsr32_step(input logic [31:0] s);
@@ -225,9 +228,11 @@ module tb_single_tile;
       bad_hdr[HDR_MSG_HI:HDR_MSG_LO] = MSG_GETS;
       bad_hdr[HDR_VC_HI:HDR_VC_LO]   = VC_REQ;
       bad_hdr[HDR_LEN_HI:HDR_LEN_LO] = 6'd4;
+      @(negedge clk);
       force dut.u_cpu_tile.u_l1.noc_req_valid = 1'b1;
       force dut.u_cpu_tile.u_l1.noc_req_flit  = bad_hdr;
       @(posedge clk);
+      @(negedge clk);
       release dut.u_cpu_tile.u_l1.noc_req_valid;
       release dut.u_cpu_tile.u_l1.noc_req_flit;
       repeat (2) @(posedge clk);

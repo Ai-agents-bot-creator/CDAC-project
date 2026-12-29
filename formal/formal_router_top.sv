@@ -187,7 +187,11 @@ module formal_router_top import tile_pkg::*; #(
 `endif
 `endif
 
+`ifdef FORMAL_ROUTER
+  wire _unused_ok = &{1'b0, in_credit_ret, out_credit, wb_fifo_inv_ok, 1'b0};
+`else
   wire _unused_ok = &{1'b0, in_credit_ret, out_credit, 1'b0};
+`endif
 endmodule
 
 `endif

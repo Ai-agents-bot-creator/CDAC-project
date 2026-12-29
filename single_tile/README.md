@@ -11,6 +11,7 @@ Self-contained single-tile (`N = 1`, `TILE_COUNT = 1`) slice of the Cache-Cohere
 ## Quick Commands (run inside `single_tile/`)
 - Vivado Implementation & Bitstream: `vivado -mode batch -source syn/fpga/vivado_synth.tcl`
 - Vivado XSIM Simulation: `vivado -mode batch -source syn/fpga/vivado_sim.tcl`
-- Icarus Verilog: `make sim && make sim_top`
+- Verilator Simulation & Lint: `make lint && make sim_verilator && make sim_top_verilator`
+- Icarus Verilog (requires SV-2012 array/package support; Icarus 11.0 does not elaborate): `make sim && make sim_top`
 - Cocotb: `make cocotb`
 - Formal: `make formal`

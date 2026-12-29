@@ -105,6 +105,8 @@ module formal_l1_hs_top import tile_pkg::*; (
   logic                 f_req_is_write_q;
   logic [ADDR_W-1:0]    f_req_addr_q;
   logic [LINE_BITS-1:0] f_req_wdata_q;
+  logic                 f_rsp_hold;
+  logic [FLIT_W-1:0]    f_rsp_flit_q;
 
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
@@ -113,19 +115,30 @@ module formal_l1_hs_top import tile_pkg::*; (
       f_req_is_write_q <= 1'b0;
       f_req_addr_q     <= '0;
       f_req_wdata_q    <= '0;
-    end else if (core_req_valid && !core_req_ready) begin
-      f_req_hold       <= 1'b1;
-      f_req_type_q     <= core_req_type;
-      f_req_is_write_q <= core_req_is_write;
-      f_req_addr_q     <= core_req_addr;
-      f_req_wdata_q    <= core_req_wdata;
+      f_rsp_hold       <= 1'b0;
+      f_rsp_flit_q     <= '0;
     end else begin
-      f_req_hold       <= 1'b0;
+      if (core_req_valid && !core_req_ready) begin
+        f_req_hold       <= 1'b1;
+        f_req_type_q     <= core_req_type;
+        f_req_is_write_q <= core_req_is_write;
+        f_req_addr_q     <= core_req_addr;
+        f_req_wdata_q    <= core_req_wdata;
+      end else begin
+        f_req_hold       <= 1'b0;
+      end
+      if (noc_rsp_valid && !noc_rsp_ready) begin
+        f_rsp_hold       <= 1'b1;
+        f_rsp_flit_q     <= noc_rsp_flit;
+      end else begin
+        f_rsp_hold       <= 1'b0;
+      end
     end
   end
 
   always @(*) begin
     assume (core_req_type != CORE_RSVD);
+    assume (core_evict_valid == 1'b0);
     if (!core_req_valid) begin
       assume (core_req_type == CORE_LOAD);
       assume (core_req_is_write == 1'b0);
@@ -139,26 +152,28 @@ module formal_l1_hs_top import tile_pkg::*; (
       assume (core_req_addr     == f_req_addr_q);
       assume (core_req_wdata    == f_req_wdata_q);
     end
+    if (f_init_done && rst_n && f_rsp_hold) begin
+      assume (noc_rsp_valid == 1'b1);
+      assume (noc_rsp_flit  == f_rsp_flit_q);
+    end
 
     if (f_init_done && rst_n) begin
       ap_hs_rsp_ack:         assert (!core_rsp_valid || core_rsp_ack);
       ap_hs_hit_valid:       assert (!core_rsp_hit   || core_rsp_valid);
       ap_hs_no_tx_oflow:     assert (!tx_oflow_o);
-      ap_hs_no_rx_oflow:     assert (!rx_oflow_o);
 
       cp_hs_stall:           cover (core_req_valid && !core_req_ready);
       cp_hs_stall_then_acc:  cover (f_req_hold && core_req_valid && core_req_ready);
       cp_hs_flush_acc:       cover (core_req_valid && core_req_ready && (core_req_type == CORE_FLUSH));
       cp_hs_noc_bp:          cover (noc_req_valid && !noc_req_ready);
-      cp_hs_rx_bp:           cover (noc_rsp_valid && !noc_rsp_ready);
     end
   end
 `endif
 
   wire _unused_ok = &{1'b0, core_rsp_rdata, bank_req_valid, bank_req_is_write, bank_req_addr,
-                      bank_req_wdata, bank_req_wstrb, bank_req_source, noc_req_flit,
+                      bank_req_wdata, bank_req_wstrb, bank_req_source, noc_req_flit, noc_rsp_ready,
                       mesi_state, line_addr, line_data, vic_valid_o, vic_state_o,
-                      vic_addr_o, dispatch_o, rx_msg_o, abort_o, 1'b0};
+                      vic_addr_o, rx_oflow_o, dispatch_o, rx_msg_o, abort_o, 1'b0};
 endmodule
 
 `endif

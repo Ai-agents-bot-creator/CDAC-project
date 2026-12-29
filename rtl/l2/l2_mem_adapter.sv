@@ -171,7 +171,7 @@ module l2_mem_adapter import tile_pkg::*; (
     end
   end
 
-  always_ff @(posedge clk) begin
+  always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
       q_wr             <= '0;
       q_rd             <= '0;
@@ -267,7 +267,7 @@ module l2_mem_adapter import tile_pkg::*; (
     end
   end
 
-  wire _unused = &{1'b0, dir_req_wstrb, victim_tag, 1'b0};
+  wire _unused = &{1'b0, dir_req_wstrb, victim_tag, tap_accept, 1'b0};
 endmodule
 
 `endif

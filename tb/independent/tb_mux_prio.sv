@@ -81,6 +81,101 @@ module tb_mux_prio;
       $fatal(1);
     end
     $display("MUX_PRIO PASS: RESP granted before REQ.");
+
+    // ---------------------------------------------------------------
+    // Additional coverage:
+    //   1) len_mismatch on dir_rsp (line 337) and nic_rsp (line 339)
+    //   2) ovf_l1 (331), ovf_dir (332), ovf_nic (333) when full (QDEPTH=32)
+    // ---------------------------------------------------------------
+    repeat (6) @(posedge clk); // drain MSG_GETS from test 1
+
+    // 1a) Bad-length 1-flit MSG_INV (hdr_len=3) on dir_rsp + 8 body flits
+    @(negedge clk);
+    dir_rsp_valid = 1'b1;
+    dir_rsp_flit  = hdr(MSG_INV, 2'd0, VC_INV);
+    dir_rsp_flit[HDR_LEN_HI:HDR_LEN_LO] = 6'd3;
+    dir_rsp_flit[HDR_TAIL]              = 1'b0;
+    @(posedge clk);
+    for (int i = 0; i < 8; i++) begin
+      @(negedge clk);
+      dir_rsp_flit = 64'hD000_0000_0000_0000 + 64'(i);
+      @(posedge clk);
+    end
+    @(negedge clk);
+    dir_rsp_valid = 1'b0;
+    dir_rsp_flit  = '0;
+    @(posedge clk);
+    if (!len_mismatch[VC_INV]) begin
+      $display("MUX_PRIO FAIL: expected len_mismatch[VC_INV] on bad dir_rsp len");
+      $fatal(1);
+    end
+
+    // 1b) Bad-length 1-flit MSG_FWD_GETS (hdr_len=3) on nic_rsp + 8 body flits
+    @(negedge clk);
+    nic_rsp_valid = 1'b1;
+    nic_rsp_flit  = hdr(MSG_FWD_GETS, 2'd0, VC_FWD);
+    nic_rsp_flit[HDR_LEN_HI:HDR_LEN_LO] = 6'd3;
+    nic_rsp_flit[HDR_TAIL]              = 1'b0;
+    @(posedge clk);
+    for (int i = 0; i < 8; i++) begin
+      @(negedge clk);
+      nic_rsp_flit = 64'hE000_0000_0000_0000 + 64'(i);
+      @(posedge clk);
+    end
+    @(negedge clk);
+    nic_rsp_valid = 1'b0;
+    nic_rsp_flit  = '0;
+    @(posedge clk);
+    if (!len_mismatch[VC_FWD]) begin
+      $display("MUX_PRIO FAIL: expected len_mismatch[VC_FWD] on bad nic_rsp len");
+      $fatal(1);
+    end
+
+    repeat (20) @(posedge clk); // drain all queued flits
+
+    // 2a) Fill MSRC_L1/VC_REQ (32) with dir blocked, then push 1 more while !l1_req_ready -> ovf_l1
+    @(negedge clk);
+    dir_rx_vc_occ = {NUM_VCS{8'd4}};
+    dir_req_ready = 1'b0;
+    l1_req_valid  = 1'b1;
+    l1_req_flit   = hdr(MSG_GETS, 2'd0, VC_REQ);
+    repeat (33) @(posedge clk);
+    @(negedge clk);
+    l1_req_valid = 1'b0;
+    @(posedge clk);
+    if (!ovf_l1[VC_REQ]) begin
+      $display("MUX_PRIO FAIL: expected ovf_l1[VC_REQ]");
+      $fatal(1);
+    end
+
+    // 2b) Fill MSRC_DIR/VC_INV (32) with l1_rsp_ready=0, then push 1 more while !dir_rsp_ready -> ovf_dir
+    @(negedge clk);
+    l1_rsp_ready  = 1'b0;
+    dir_rsp_valid = 1'b1;
+    dir_rsp_flit  = hdr(MSG_INV, 2'd0, VC_INV);
+    repeat (33) @(posedge clk);
+    @(negedge clk);
+    dir_rsp_valid = 1'b0;
+    @(posedge clk);
+    if (!ovf_dir[VC_INV]) begin
+      $display("MUX_PRIO FAIL: expected ovf_dir[VC_INV]");
+      $fatal(1);
+    end
+
+    // 2c) Fill MSRC_NIC/VC_REQ (32) with dir blocked, then push 1 more while !nic_rsp_ready -> ovf_nic
+    @(negedge clk);
+    nic_rsp_valid = 1'b1;
+    nic_rsp_flit  = hdr(MSG_GETS, 2'd0, VC_REQ);
+    repeat (33) @(posedge clk);
+    @(negedge clk);
+    nic_rsp_valid = 1'b0;
+    @(posedge clk);
+    if (!ovf_nic[VC_REQ]) begin
+      $display("MUX_PRIO FAIL: expected ovf_nic[VC_REQ]");
+      $fatal(1);
+    end
+
+    $display("MUX_PRIO EXTRA PASS: dir/nic len_mismatch and ovf_l1/ovf_dir/ovf_nic verified.");
     $finish;
   end
 endmodule

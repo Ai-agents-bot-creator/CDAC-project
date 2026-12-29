@@ -54,14 +54,15 @@ module tb_single_tile_top;
     end
     if (!pass_seen) $fatal(1, "1x1 re-boot failed");
 
-    force dut.u_core.chk_data                  = 1'b0;
-    force dut.u_sys.u_cpu_tile.u_l1.rx_oflow_o = 1'b1;
+    force dut.u_core.chk_data = 1'b0;
+    force dut.u_sys.u_cpu_tile.u_mux.len_mismatch_q = 4'b0001;
     @(posedge clk_100mhz);
+    #1;
     if (led[2] !== 1'b1 || led[1] !== 1'b0)
       $fatal(1, "1x1 Fault LED check failed (led=%04b)", led);
     $display("[FAULT-CAUGHT] 1x1 Fault Injection triggered LED2=1, LED1=0 (led=%04b).", led);
     release dut.u_core.chk_data;
-    release dut.u_sys.u_cpu_tile.u_l1.rx_oflow_o;
+    release dut.u_sys.u_cpu_tile.u_mux.len_mismatch_q;
 
     if (fd_top != 0) begin $fclose(fd_top); fd_top = 0; end
     $display("TB_SINGLE_TILE_TOP PASSED.");

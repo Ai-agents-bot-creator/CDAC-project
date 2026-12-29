@@ -51,9 +51,10 @@ module single_tile_top import tile_pkg::*; #(
   logic [TILE_COUNT-1:0][TILE_COUNT-1:0] dir_sharers;
   logic [TILE_COUNT-1:0]                dir_valid;
 
-  logic [2:0] demo_state;
-  logic       demo_done, demo_fail, chk_data, chk_miss;
-  core_req_e  c_req_type;
+  logic [2:0]  demo_state;
+  logic        demo_done, demo_fail, chk_data, chk_miss;
+  core_req_e   c_req_type;
+  logic [63:0] core_req_wword;
 
   core_proc #(
     .TILE_ID        (1'b0),
@@ -73,7 +74,7 @@ module single_tile_top import tile_pkg::*; #(
     .req_type        (c_req_type),
     .req_is_write    (core_req_is_write[0]),
     .req_addr        (core_req_addr[0]),
-    .req_wdata       (),
+    .req_wdata       (core_req_wword),
     .req_wline       (core_req_wdata[0]),
     .evict_valid     (core_evict_valid[0]),
     .rsp_valid       (core_rsp_valid[0]),
@@ -150,7 +151,7 @@ module single_tile_top import tile_pkg::*; #(
                 demo_done & chk_data & chk_miss & ~demo_fail,
                 hb_cnt[25]};
 
-  wire _unused_ok = &{1'b0, demo_state, mesi_state, dir_state, dir_owner,
+  wire _unused_ok = &{1'b0, demo_state, core_req_wword, mesi_state, dir_state, dir_owner,
                       dir_sharers, dir_valid, 1'b0};
 endmodule
 

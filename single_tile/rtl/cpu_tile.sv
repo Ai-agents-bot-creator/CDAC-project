@@ -75,8 +75,6 @@ module cpu_tile import tile_pkg::*; #(
   logic              mux_l1_rsp_valid;
   logic              mux_l1_rsp_ready;
   logic [FLIT_W-1:0] mux_l1_rsp_flit;
-  logic              l1_rx_oflow, l1_tx_oflow, l1_abort;
-  logic              dir_tx_oflow, adp_ovf, mux_rx_oflow;
 
   l1_mesi_ctrl u_l1 (
     .clk                (clk),
@@ -115,11 +113,11 @@ module cpu_tile import tile_pkg::*; #(
     .vic_valid_o        (u_bit[2]),
     .vic_state_o        (u_nib[0]),
     .vic_addr_o         (u_word[2]),
-    .rx_oflow_o         (l1_rx_oflow),
-    .tx_oflow_o         (l1_tx_oflow),
+    .rx_oflow_o         (u_bit[3]),
+    .tx_oflow_o         (u_bit[4]),
     .dispatch_o         (u_bit[5]),
     .rx_msg_o           (u_nib[1]),
-    .abort_o            (l1_abort)
+    .abort_o            (u_bit[6])
   );
 
   // Router (0=LOCAL, 1..4=N/S/E/W)
@@ -323,7 +321,7 @@ module cpu_tile import tile_pkg::*; #(
     .rx_msg_o           (u_nib[3]),
     .rx_src_o           (u_tile[2]),
     .rx_oflow_o         (dir_rx_oflow),
-    .tx_oflow_o         (dir_tx_oflow),
+    .tx_oflow_o         (u_bit[12]),
     .dtr_busy           (u_bit[13]),
     .valid_o            (dir_valid),
     .dir_probe_idx      (5'd0),
@@ -431,7 +429,7 @@ module cpu_tile import tile_pkg::*; #(
     .mem_wdata        (mem_wdata),
     .mem_rdata        (mem_rdata),
     .mem_ready        (mem_ready),
-    .ovf              (adp_ovf)
+    .ovf              (u_bit[18])
   );
 
   // Router LOCAL output -> Mux skid register
@@ -439,6 +437,7 @@ module cpu_tile import tile_pkg::*; #(
   logic [FLIT_W-1:0] loc_flit;
   logic              loc_pop;
   logic              mux_nic_rsp_ready;
+  logic              mux_rx_oflow;
 
   assign loc_pop = mux_nic_rsp_ready;
   assign rt_out_ready[PORT_LOCAL] = (!loc_valid) || loc_pop;
@@ -486,11 +485,10 @@ module cpu_tile import tile_pkg::*; #(
     .rx_oflow      (mux_rx_oflow)
   );
 
-  assign rx_oflow = mux_rx_oflow | l1_rx_oflow | l1_tx_oflow | l1_abort | dir_tx_oflow | adp_ovf;
+  assign rx_oflow = mux_rx_oflow | u_bit[3] | u_bit[4] | u_bit[6] | u_bit[12] | u_bit[18];
 
   logic _unused_ok;
-  assign _unused_ok = &{1'b0, u_bit[19], u_bit[17:14], u_bit[11], u_bit[10:7], u_bit[5], u_bit[2:0],
-                        u_tile, u_op, u_nib, u_word, u_dword,
+  assign _unused_ok = &{1'b0, u_bit, u_tile, u_op, u_nib, u_word, u_dword,
                         u_line, u_src, rt_out_vc[PORT_LOCAL]};
 endmodule
 

@@ -80,8 +80,8 @@ module intra_tile_mux import tile_pkg::*; #(
 
   typedef enum logic [1:0] { T_DIR = 2'd0, T_NIC = 2'd1, T_L1 = 2'd2 } target_t;
 
-  function automatic msg_type_t msg_of(input logic [FLIT_W-1:0] f);
-    msg_of = decode_msg(f[HDR_MSG_HI:HDR_MSG_LO]);
+  function automatic msg_type_t msg_of(input logic [3:0] raw);
+    msg_of = decode_msg(raw);
   endfunction
 
   function automatic logic is_dir_msg(input msg_type_t m);
@@ -92,24 +92,24 @@ module intra_tile_mux import tile_pkg::*; #(
     endcase
   endfunction
 
-  function automatic logic [1:0] lane_of(input logic [FLIT_W-1:0] f);
-    lane_of = msg_to_vc(msg_of(f));
+  function automatic logic [1:0] lane_of(input logic [3:0] raw);
+    lane_of = msg_to_vc(msg_of(raw));
   endfunction
 
-  function automatic logic len_bad(input logic [FLIT_W-1:0] f);
-    len_bad = (f[HDR_LEN_HI:HDR_LEN_LO] != msg_to_len(msg_of(f)));
+  function automatic logic len_bad(input logic [3:0] raw_msg, input logic [5:0] raw_len);
+    len_bad = (raw_len != msg_to_len(msg_of(raw_msg)));
   endfunction
 
-  function automatic logic [3:0] pkt_len_of(input logic [FLIT_W-1:0] f);
-    pkt_len_of = (f[HDR_LEN_HI:HDR_LEN_LO] == 6'd1) ? 4'd1 : 4'(LINE_PKT_LEN);
+  function automatic logic [3:0] pkt_len_of(input logic [5:0] hlen);
+    pkt_len_of = (hlen == 6'd1) ? 4'd1 : 4'(LINE_PKT_LEN);
   endfunction
 
   function automatic logic [1:0] next_src(input logic [1:0] s);
     next_src = (s == 2'd2) ? 2'd0 : (s + 2'd1);
   endfunction
 
-  function automatic logic [1:0] rr_idx(input logic [1:0] base, input int step);
-    case ({base, step[1:0]})
+  function automatic logic [1:0] rr_idx(input logic [1:0] base, input logic [1:0] step);
+    case ({base, step})
       4'b00_00: rr_idx = 2'd0;
       4'b00_01: rr_idx = 2'd1;
       4'b00_10: rr_idx = 2'd2;
@@ -122,10 +122,16 @@ module intra_tile_mux import tile_pkg::*; #(
     endcase
   endfunction
 
-  function automatic logic [1:0] route_of(input logic [FLIT_W-1:0] f, input logic is_local);
-    if (!is_local)                  route_of = T_NIC;
-    else if (is_dir_msg(msg_of(f))) route_of = T_DIR;
-    else                            route_of = T_L1;
+  function automatic logic [1:0] route_of(input logic [3:0] raw_msg, input logic is_local);
+    if (!is_local)                        route_of = T_NIC;
+    else if (is_dir_msg(msg_of(raw_msg))) route_of = T_DIR;
+    else                                  route_of = T_L1;
+  endfunction
+
+  function automatic logic vc_used(input int s, input int v);
+    if (s == int'(MSRC_L1))       vc_used = (v == int'(VC_REQ)) || (v == int'(VC_RESP));
+    else if (s == int'(MSRC_DIR)) vc_used = (v != int'(VC_REQ));
+    else                          vc_used = 1'b1;
   endfunction
 
   logic [FLIT_W-1:0] head_flit  [NSRC][NUM_VCS];
@@ -157,24 +163,29 @@ module intra_tile_mux import tile_pkg::*; #(
       assign src_wr_meta[s] = {
         (!src_active[s] && src_wr_flit[s][HDR_HEAD]),
         (src_wr_flit[s][HDR_LEN_HI:HDR_LEN_LO] != 6'd1),
-        route_of(src_wr_flit[s], src_local[s])
+        route_of(src_wr_flit[s][HDR_MSG_HI:HDR_MSG_LO], src_local[s])
       };
       for (genvar v = 0; v < NUM_VCS; v++) begin : g_head_vc
-        (* ram_style = "distributed" *)
-        logic [FLIT_W+3:0] q_bank_ram [0:QDEPTH-1];
-        always_ff @(posedge clk) begin
-          if (src_push[s] && (src_wr_vc[s] == v[1:0]))
-            q_bank_ram[q_wr[s][v]] <= {src_wr_meta[s], src_wr_flit[s]};
+        if (vc_used(s, v)) begin : g_bank
+          (* ram_style = "distributed" *)
+          logic [FLIT_W+3:0] q_bank_ram [0:QDEPTH-1];
+          always_ff @(posedge clk) begin
+            if (src_push[s] && (src_wr_vc[s] == v[1:0]))
+              q_bank_ram[q_wr[s][v]] <= {src_wr_meta[s], src_wr_flit[s]};
+          end
+          assign {head_meta[s][v], head_flit[s][v]} = q_bank_ram[q_rd[s][v]];
+        end else begin : g_unused
+          assign head_meta[s][v] = 4'd0;
+          assign head_flit[s][v] = '0;
         end
-        assign {head_meta[s][v], head_flit[s][v]} = q_bank_ram[q_rd[s][v]];
       end
     end
   endgenerate
 
   always_comb begin
-    lane_l1  = (!src_active[MSRC_L1]  && l1_req_flit[HDR_HEAD])  ? lane_of(l1_req_flit)  : src_lane[MSRC_L1];
-    lane_dir = (!src_active[MSRC_DIR] && dir_rsp_flit[HDR_HEAD]) ? lane_of(dir_rsp_flit) : src_lane[MSRC_DIR];
-    lane_nic = (!src_active[MSRC_NIC] && nic_rsp_flit[HDR_HEAD]) ? lane_of(nic_rsp_flit) : src_lane[MSRC_NIC];
+    lane_l1  = (!src_active[MSRC_L1]  && l1_req_flit[HDR_HEAD])  ? lane_of(l1_req_flit[HDR_MSG_HI:HDR_MSG_LO])  : src_lane[MSRC_L1];
+    lane_dir = (!src_active[MSRC_DIR] && dir_rsp_flit[HDR_HEAD]) ? lane_of(dir_rsp_flit[HDR_MSG_HI:HDR_MSG_LO]) : src_lane[MSRC_DIR];
+    lane_nic = (!src_active[MSRC_NIC] && nic_rsp_flit[HDR_HEAD]) ? lane_of(nic_rsp_flit[HDR_MSG_HI:HDR_MSG_LO]) : src_lane[MSRC_NIC];
     push_l1  = l1_req_valid  && (q_cnt[MSRC_L1][lane_l1]   != QDEPTH_VAL);
     push_dir = dir_rsp_valid && (q_cnt[MSRC_DIR][lane_dir] != QDEPTH_VAL);
     push_nic = nic_rsp_valid && (q_cnt[MSRC_NIC][lane_nic] != QDEPTH_VAL);
@@ -218,9 +229,11 @@ module intra_tile_mux import tile_pkg::*; #(
       for (int i = 0; i < NSRC; i++) begin
         logic [1:0] src;
         logic [1:0] rt;
-        src = rr_idx(rr_src[vc], i);
+        src = rr_idx(rr_src[vc], i[1:0]);
         rt  = head_meta[src][vc][1:0];
-        if (q_cnt[src][vc] != '0 && head_meta[src][vc][3]) begin
+        if (((src != MSRC_L1)  || (vc == VC_REQ || vc == VC_RESP)) &&
+            ((src != MSRC_DIR) || (vc != VC_REQ)) &&
+            q_cnt[src][vc] != '0 && head_meta[src][vc][3]) begin
           if (rt == T_DIR) begin
             if (!lock_dir && !sel_dir_valid && dir_credit_ok[vc]) begin
               sel_dir_valid = 1'b1;
@@ -295,16 +308,17 @@ module intra_tile_mux import tile_pkg::*; #(
       if (l1_req_valid  && !push_l1)  ovf_l1_q[lane_l1]   <= 1'b1;
       if (dir_rsp_valid && !push_dir) ovf_dir_q[lane_dir] <= 1'b1;
       if (nic_rsp_valid && !push_nic) ovf_nic_q[lane_nic] <= 1'b1;
-      if (push_l1  && hdr_l1  && len_bad(l1_req_flit))  len_mismatch_q[lane_l1]  <= 1'b1;
-      if (push_dir && hdr_dir && len_bad(dir_rsp_flit)) len_mismatch_q[lane_dir] <= 1'b1;
-      if (push_nic && hdr_nic && len_bad(nic_rsp_flit)) len_mismatch_q[lane_nic] <= 1'b1;
+      if (push_l1  && hdr_l1  && len_bad(l1_req_flit[HDR_MSG_HI:HDR_MSG_LO], l1_req_flit[HDR_LEN_HI:HDR_LEN_LO]))   len_mismatch_q[lane_l1]  <= 1'b1;
+      if (push_dir && hdr_dir && len_bad(dir_rsp_flit[HDR_MSG_HI:HDR_MSG_LO], dir_rsp_flit[HDR_LEN_HI:HDR_LEN_LO])) len_mismatch_q[lane_dir] <= 1'b1;
+      if (push_nic && hdr_nic && len_bad(nic_rsp_flit[HDR_MSG_HI:HDR_MSG_LO], nic_rsp_flit[HDR_LEN_HI:HDR_LEN_LO])) len_mismatch_q[lane_nic] <= 1'b1;
 
       if (push_l1) begin
-        q_wr[MSRC_L1][lane_l1] <= q_wr[MSRC_L1][lane_l1] + 5'd1;
+        if (lane_l1 == VC_REQ || lane_l1 == VC_RESP)
+          q_wr[MSRC_L1][lane_l1] <= q_wr[MSRC_L1][lane_l1] + 5'd1;
         if (!src_active[MSRC_L1]) begin
-          src_active[MSRC_L1] <= (pkt_len_of(l1_req_flit) != 4'd1);
+          src_active[MSRC_L1] <= (pkt_len_of(l1_req_flit[HDR_LEN_HI:HDR_LEN_LO]) != 4'd1);
           src_lane[MSRC_L1]   <= lane_l1;
-          src_rem[MSRC_L1]    <= pkt_len_of(l1_req_flit) - 4'd1;
+          src_rem[MSRC_L1]    <= pkt_len_of(l1_req_flit[HDR_LEN_HI:HDR_LEN_LO]) - 4'd1;
         end else if (src_rem[MSRC_L1] <= 4'd1) begin
           src_active[MSRC_L1] <= 1'b0;
         end else begin
@@ -312,11 +326,12 @@ module intra_tile_mux import tile_pkg::*; #(
         end
       end
       if (push_dir) begin
-        q_wr[MSRC_DIR][lane_dir] <= q_wr[MSRC_DIR][lane_dir] + 5'd1;
+        if (lane_dir != VC_REQ)
+          q_wr[MSRC_DIR][lane_dir] <= q_wr[MSRC_DIR][lane_dir] + 5'd1;
         if (!src_active[MSRC_DIR]) begin
-          src_active[MSRC_DIR] <= (pkt_len_of(dir_rsp_flit) != 4'd1);
+          src_active[MSRC_DIR] <= (pkt_len_of(dir_rsp_flit[HDR_LEN_HI:HDR_LEN_LO]) != 4'd1);
           src_lane[MSRC_DIR]   <= lane_dir;
-          src_rem[MSRC_DIR]    <= pkt_len_of(dir_rsp_flit) - 4'd1;
+          src_rem[MSRC_DIR]    <= pkt_len_of(dir_rsp_flit[HDR_LEN_HI:HDR_LEN_LO]) - 4'd1;
         end else if (src_rem[MSRC_DIR] <= 4'd1) begin
           src_active[MSRC_DIR] <= 1'b0;
         end else begin
@@ -326,9 +341,9 @@ module intra_tile_mux import tile_pkg::*; #(
       if (push_nic) begin
         q_wr[MSRC_NIC][lane_nic] <= q_wr[MSRC_NIC][lane_nic] + 5'd1;
         if (!src_active[MSRC_NIC]) begin
-          src_active[MSRC_NIC] <= (pkt_len_of(nic_rsp_flit) != 4'd1);
+          src_active[MSRC_NIC] <= (pkt_len_of(nic_rsp_flit[HDR_LEN_HI:HDR_LEN_LO]) != 4'd1);
           src_lane[MSRC_NIC]   <= lane_nic;
-          src_rem[MSRC_NIC]    <= pkt_len_of(nic_rsp_flit) - 4'd1;
+          src_rem[MSRC_NIC]    <= pkt_len_of(nic_rsp_flit[HDR_LEN_HI:HDR_LEN_LO]) - 4'd1;
         end else if (src_rem[MSRC_NIC] <= 4'd1) begin
           src_active[MSRC_NIC] <= 1'b0;
         end else begin
@@ -337,16 +352,20 @@ module intra_tile_mux import tile_pkg::*; #(
       end
 
       for (int v = 0; v < NUM_VCS; v++) begin
-        q_cnt[MSRC_L1][v] <= q_cnt[MSRC_L1][v]
-          + ((push_l1  && lane_l1  == v[1:0]) ? 6'd1 : 6'd0)
-          - ((pop_dir && sel_dir_src == MSRC_L1 && sel_dir_vc == v[1:0]) ? 6'd1 : 6'd0)
-          - ((pop_nic && sel_nic_src == MSRC_L1 && sel_nic_vc == v[1:0]) ? 6'd1 : 6'd0)
-          - ((pop_l1  && sel_l1_src  == MSRC_L1 && sel_l1_vc  == v[1:0]) ? 6'd1 : 6'd0);
-        q_cnt[MSRC_DIR][v] <= q_cnt[MSRC_DIR][v]
-          + ((push_dir && lane_dir == v[1:0]) ? 6'd1 : 6'd0)
-          - ((pop_dir && sel_dir_src == MSRC_DIR && sel_dir_vc == v[1:0]) ? 6'd1 : 6'd0)
-          - ((pop_nic && sel_nic_src == MSRC_DIR && sel_nic_vc == v[1:0]) ? 6'd1 : 6'd0)
-          - ((pop_l1  && sel_l1_src  == MSRC_DIR && sel_l1_vc  == v[1:0]) ? 6'd1 : 6'd0);
+        if (vc_used(int'(MSRC_L1), v)) begin
+          q_cnt[MSRC_L1][v] <= q_cnt[MSRC_L1][v]
+            + ((push_l1  && lane_l1  == v[1:0]) ? 6'd1 : 6'd0)
+            - ((pop_dir && sel_dir_src == MSRC_L1 && sel_dir_vc == v[1:0]) ? 6'd1 : 6'd0)
+            - ((pop_nic && sel_nic_src == MSRC_L1 && sel_nic_vc == v[1:0]) ? 6'd1 : 6'd0)
+            - ((pop_l1  && sel_l1_src  == MSRC_L1 && sel_l1_vc  == v[1:0]) ? 6'd1 : 6'd0);
+        end
+        if (vc_used(int'(MSRC_DIR), v)) begin
+          q_cnt[MSRC_DIR][v] <= q_cnt[MSRC_DIR][v]
+            + ((push_dir && lane_dir == v[1:0]) ? 6'd1 : 6'd0)
+            - ((pop_dir && sel_dir_src == MSRC_DIR && sel_dir_vc == v[1:0]) ? 6'd1 : 6'd0)
+            - ((pop_nic && sel_nic_src == MSRC_DIR && sel_nic_vc == v[1:0]) ? 6'd1 : 6'd0)
+            - ((pop_l1  && sel_l1_src  == MSRC_DIR && sel_l1_vc  == v[1:0]) ? 6'd1 : 6'd0);
+        end
         q_cnt[MSRC_NIC][v] <= q_cnt[MSRC_NIC][v]
           + ((push_nic && lane_nic == v[1:0]) ? 6'd1 : 6'd0)
           - ((pop_dir && sel_dir_src == MSRC_NIC && sel_dir_vc == v[1:0]) ? 6'd1 : 6'd0)
@@ -354,12 +373,18 @@ module intra_tile_mux import tile_pkg::*; #(
           - ((pop_l1  && sel_l1_src  == MSRC_NIC && sel_l1_vc  == v[1:0]) ? 6'd1 : 6'd0);
       end
 
-      if (pop_dir && sel_dir_src == MSRC_L1)  q_rd[MSRC_L1][sel_dir_vc]  <= q_rd[MSRC_L1][sel_dir_vc]  + 5'd1;
-      if (pop_nic && sel_nic_src == MSRC_L1)  q_rd[MSRC_L1][sel_nic_vc]  <= q_rd[MSRC_L1][sel_nic_vc]  + 5'd1;
-      if (pop_l1  && sel_l1_src  == MSRC_L1)  q_rd[MSRC_L1][sel_l1_vc]   <= q_rd[MSRC_L1][sel_l1_vc]   + 5'd1;
-      if (pop_dir && sel_dir_src == MSRC_DIR) q_rd[MSRC_DIR][sel_dir_vc] <= q_rd[MSRC_DIR][sel_dir_vc] + 5'd1;
-      if (pop_nic && sel_nic_src == MSRC_DIR) q_rd[MSRC_DIR][sel_nic_vc] <= q_rd[MSRC_DIR][sel_nic_vc] + 5'd1;
-      if (pop_l1  && sel_l1_src  == MSRC_DIR) q_rd[MSRC_DIR][sel_l1_vc]  <= q_rd[MSRC_DIR][sel_l1_vc]  + 5'd1;
+      if (pop_dir && sel_dir_src == MSRC_L1 && (sel_dir_vc == VC_REQ || sel_dir_vc == VC_RESP))
+        q_rd[MSRC_L1][sel_dir_vc]  <= q_rd[MSRC_L1][sel_dir_vc]  + 5'd1;
+      if (pop_nic && sel_nic_src == MSRC_L1 && (sel_nic_vc == VC_REQ || sel_nic_vc == VC_RESP))
+        q_rd[MSRC_L1][sel_nic_vc]  <= q_rd[MSRC_L1][sel_nic_vc]  + 5'd1;
+      if (pop_l1  && sel_l1_src  == MSRC_L1 && (sel_l1_vc  == VC_REQ || sel_l1_vc  == VC_RESP))
+        q_rd[MSRC_L1][sel_l1_vc]   <= q_rd[MSRC_L1][sel_l1_vc]   + 5'd1;
+      if (pop_dir && sel_dir_src == MSRC_DIR && (sel_dir_vc != VC_REQ))
+        q_rd[MSRC_DIR][sel_dir_vc] <= q_rd[MSRC_DIR][sel_dir_vc] + 5'd1;
+      if (pop_nic && sel_nic_src == MSRC_DIR && (sel_nic_vc != VC_REQ))
+        q_rd[MSRC_DIR][sel_nic_vc] <= q_rd[MSRC_DIR][sel_nic_vc] + 5'd1;
+      if (pop_l1  && sel_l1_src  == MSRC_DIR && (sel_l1_vc  != VC_REQ))
+        q_rd[MSRC_DIR][sel_l1_vc]  <= q_rd[MSRC_DIR][sel_l1_vc]  + 5'd1;
       if (pop_dir && sel_dir_src == MSRC_NIC) q_rd[MSRC_NIC][sel_dir_vc] <= q_rd[MSRC_NIC][sel_dir_vc] + 5'd1;
       if (pop_nic && sel_nic_src == MSRC_NIC) q_rd[MSRC_NIC][sel_nic_vc] <= q_rd[MSRC_NIC][sel_nic_vc] + 5'd1;
       if (pop_l1  && sel_l1_src  == MSRC_NIC) q_rd[MSRC_NIC][sel_l1_vc]  <= q_rd[MSRC_NIC][sel_l1_vc]  + 5'd1;

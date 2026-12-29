@@ -4,7 +4,8 @@
 `define MESH_TOP_SV
 
 module mesh_top import tile_pkg::*; #(
-  parameter logic DMA_EN = 1'b0
+  parameter logic                  DMA_EN    = 1'b0,
+  parameter logic [TILE_COUNT-1:0] L1_ACTIVE = {TILE_COUNT{1'b1}}
 ) (
   input  logic                                    clk,
   input  logic                                    rst_n,
@@ -132,7 +133,8 @@ module mesh_top import tile_pkg::*; #(
     };
     cpu_tile #(
       .TILE_ID   (TID_I[TILE_ID_W-1:0]),
-      .PORT_MASK (TILE_PORT_MASK)
+      .PORT_MASK (TILE_PORT_MASK),
+      .CORE_EN   (L1_ACTIVE[t])
     ) u_cpu_tile (
       .clk                (clk),
       .rst_n              (rst_n),

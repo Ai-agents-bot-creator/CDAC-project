@@ -42,8 +42,8 @@ module nic import tile_pkg::*; (
   output logic                                vc_mismatch_o
 );
 
-  function automatic msg_type_t msg_of(input logic [FLIT_W-1:0] f);
-    msg_of = msg_type_t'(f[HDR_MSG_HI:HDR_MSG_LO]);
+  function automatic msg_type_t msg_of(input logic [3:0] raw);
+    msg_of = decode_msg(raw);
   endfunction
 
   function automatic logic [FLIT_W-1:0] mk_hdr(
@@ -145,6 +145,10 @@ module nic import tile_pkg::*; (
     if      ((tx_cnt[VC_RESP] != 3'd0) && (credit[VC_RESP] != CREDIT_W'(0))) tx_vc = VC_RESP;
     else if ((tx_cnt[VC_INV]  != 3'd0) && (credit[VC_INV]  != CREDIT_W'(0))) tx_vc = VC_INV;
     else if ((tx_cnt[VC_FWD]  != 3'd0) && (credit[VC_FWD]  != CREDIT_W'(0))) tx_vc = VC_FWD;
+    else if ((tx_cnt[VC_REQ]  != 3'd0) && (credit[VC_REQ]  != CREDIT_W'(0))) tx_vc = VC_REQ;
+    else if (tx_cnt[VC_RESP] != 3'd0)                                        tx_vc = VC_RESP;
+    else if (tx_cnt[VC_INV]  != 3'd0)                                        tx_vc = VC_INV;
+    else if (tx_cnt[VC_FWD]  != 3'd0)                                        tx_vc = VC_FWD;
     else                                                                     tx_vc = VC_REQ;
   end
 
@@ -281,14 +285,14 @@ module nic import tile_pkg::*; (
       if (rx_pop) begin
         if (!rx_active && !rx_drop) begin
           if (rx_pop_flit[HDR_HEAD]) begin
-            if ((rx_pop_vc != msg_to_vc(msg_of(rx_pop_flit))) ||
-                (rx_pop_flit[HDR_VC_HI:HDR_VC_LO] != msg_to_vc(msg_of(rx_pop_flit)))) begin
+            if ((rx_pop_vc != msg_to_vc(msg_of(rx_pop_flit[HDR_MSG_HI:HDR_MSG_LO]))) ||
+                (rx_pop_flit[HDR_VC_HI:HDR_VC_LO] != msg_to_vc(msg_of(rx_pop_flit[HDR_MSG_HI:HDR_MSG_LO])))) begin
               rx_vc_bad_q <= 1'b1;
               rx_drop     <= 1'b1;
               rx_cur_vc   <= rx_pop_vc;
               rx_rem      <= (rx_pop_flit[HDR_LEN_HI:HDR_LEN_LO] > 6'd1)
                            ? (rx_pop_flit[HDR_LEN_HI:HDR_LEN_LO] - 6'd1) : 6'd0;
-            end else if (rx_pop_flit[HDR_LEN_HI:HDR_LEN_LO] != msg_to_len(msg_of(rx_pop_flit))) begin
+            end else if (rx_pop_flit[HDR_LEN_HI:HDR_LEN_LO] != msg_to_len(msg_of(rx_pop_flit[HDR_MSG_HI:HDR_MSG_LO]))) begin
               len_mismatch_o <= 1'b1;
               rx_drop        <= 1'b1;
               rx_cur_vc      <= rx_pop_vc;
@@ -296,7 +300,7 @@ module nic import tile_pkg::*; (
                               ? (rx_pop_flit[HDR_LEN_HI:HDR_LEN_LO] - 6'd1) : 6'd0;
             end else if (rx_pop_flit[HDR_LEN_HI:HDR_LEN_LO] == 6'd1) begin
               msg_valid <= 1'b1;
-              msg_msg   <= msg_of(rx_pop_flit);
+              msg_msg   <= msg_of(rx_pop_flit[HDR_MSG_HI:HDR_MSG_LO]);
               msg_src   <= rx_pop_flit[HDR_SRC_LO +: TILE_ID_W];
               msg_addr  <= rx_pop_flit[HDR_ADDR_HI:HDR_ADDR_LO];
               msg_data  <= '0;
@@ -306,7 +310,7 @@ module nic import tile_pkg::*; (
               rx_active <= 1'b1;
               rx_cur_vc <= rx_pop_vc;
               rx_rem    <= rx_pop_flit[HDR_LEN_HI:HDR_LEN_LO] - 6'd1;
-              rx_msg    <= msg_of(rx_pop_flit);
+              rx_msg    <= msg_of(rx_pop_flit[HDR_MSG_HI:HDR_MSG_LO]);
               rx_src    <= rx_pop_flit[HDR_SRC_LO +: TILE_ID_W];
               rx_addr   <= rx_pop_flit[HDR_ADDR_HI:HDR_ADDR_LO];
               rx_we     <= rx_pop_flit[HDR_WE];

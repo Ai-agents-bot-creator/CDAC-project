@@ -127,6 +127,7 @@ module fpga_top import tile_pkg::*; #(
   logic [TILE_COUNT-1:0]                core_demo_fail;
   logic [TILE_COUNT-1:0]                core_chk_data;
   logic [TILE_COUNT-1:0]                core_chk_miss;
+  logic [TILE_COUNT-1:0][63:0]          core_req_wword;
 
   // Per-tile CORE (Stimulus / Processor) blocks; Tile 0 runs autonomous hardware self-test
   for (genvar gc = 0; gc < TILE_COUNT; gc++) begin : g_core
@@ -150,7 +151,7 @@ module fpga_top import tile_pkg::*; #(
       .req_type        (c_req_type),
       .req_is_write    (core_req_is_write[gc]),
       .req_addr        (core_req_addr[gc]),
-      .req_wdata       (),
+      .req_wdata       (core_req_wword[gc]),
       .req_wline       (core_req_wdata[gc]),
       .evict_valid     (core_evict_valid[gc]),
       .rsp_valid       (core_rsp_valid[gc]),
@@ -174,7 +175,7 @@ module fpga_top import tile_pkg::*; #(
   wire       chk_data   = core_chk_data[0];
   wire       chk_miss   = core_chk_miss[0];
 
-  mesh_top #(.DMA_EN(DMA_EN)) u_mesh (
+  mesh_top #(.DMA_EN(DMA_EN), .L1_ACTIVE(4'b0001)) u_mesh (
     .clk                (clk_core),
     .rst_n              (rst_n),
     .core_req_valid     (core_req_valid),
@@ -245,7 +246,7 @@ module fpga_top import tile_pkg::*; #(
                    dir_owner, dir_sharers, dir_valid, mesh_in_credit_ret,
                    core_demo_state[3:1], core_demo_done[3:1],
                    core_demo_fail[3:1], core_chk_data[3:1], core_chk_miss[3:1],
-                   demo_state, 1'b0};
+                   core_req_wword, demo_state, 1'b0};
 endmodule
 
 `endif

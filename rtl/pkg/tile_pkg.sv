@@ -5,6 +5,7 @@
 `define TILE_PKG_SV
 
 package tile_pkg;
+  /* verilator lint_off UNUSEDPARAM */
   // 2x2 Mesh configuration (N = 2 -> 4 CPU tiles)
   localparam int N          = 2;
   localparam int TILE_COUNT = N * N;                 // 4
@@ -200,6 +201,7 @@ package tile_pkg;
       default: decode_core_req = CORE_RSVD;
     endcase
   endfunction
+  /* verilator lint_on UNUSEDPARAM */
 endpackage
 
 `endif

@@ -63,77 +63,80 @@ module tb_mesh_2x2;
 
   task automatic issue_write(input int tile, input logic [ADDR_W-1:0] addr, input logic [LINE_BITS-1:0] data);
     int wd;
+    @(negedge clk);
+    core_req_valid[tile]    = 1'b1;
+    core_req_type[tile]     = CORE_STORE;
+    core_req_is_write[tile] = 1'b1;
+    core_req_addr[tile]     = addr;
+    core_req_wdata[tile]    = data;
     wd = 0;
-    while (!core_req_ready[tile]) begin
+    do begin
       @(posedge clk);
       wd++;
       if (wd > 2000) $fatal(1, "Timeout waiting for core_req_ready on Tile %0d write", tile);
-    end
-    @(posedge clk);
-    core_req_valid[tile]    <= 1'b1;
-    core_req_type[tile]     <= CORE_STORE;
-    core_req_is_write[tile] <= 1'b1;
-    core_req_addr[tile]     <= addr;
-    core_req_wdata[tile]    <= data;
-    @(posedge clk);
-    core_req_valid[tile]    <= 1'b0;
+    end while (!core_req_ready[tile]);
+    @(negedge clk);
+    core_req_valid[tile]    = 1'b0;
     wd = 0;
     while (!core_rsp_valid[tile]) begin
-      @(posedge clk);
+      @(negedge clk);
       wd++;
       if (wd > 2000) $fatal(1, "Timeout waiting for core_rsp_valid on Tile %0d write addr=%08h", tile, addr);
     end
     if (!core_rsp_ack[tile]) $fatal(1, "Tile %0d missing rsp_ack on store", tile);
+    @(negedge clk);
   endtask
 
   task automatic issue_read(input int tile, input logic [ADDR_W-1:0] addr, output logic [LINE_BITS-1:0] rdata, output logic hit);
     int wd;
+    @(negedge clk);
+    core_req_valid[tile]    = 1'b1;
+    core_req_type[tile]     = CORE_LOAD;
+    core_req_is_write[tile] = 1'b0;
+    core_req_addr[tile]     = addr;
     wd = 0;
-    while (!core_req_ready[tile]) begin
+    do begin
       @(posedge clk);
       wd++;
       if (wd > 2000) $fatal(1, "Timeout waiting for core_req_ready on Tile %0d read", tile);
-    end
-    @(posedge clk);
-    core_req_valid[tile]    <= 1'b1;
-    core_req_type[tile]     <= CORE_LOAD;
-    core_req_is_write[tile] <= 1'b0;
-    core_req_addr[tile]     <= addr;
-    @(posedge clk);
-    core_req_valid[tile]    <= 1'b0;
+    end while (!core_req_ready[tile]);
+    @(negedge clk);
+    core_req_valid[tile]    = 1'b0;
     wd = 0;
     while (!core_rsp_valid[tile]) begin
-      @(posedge clk);
+      @(negedge clk);
       wd++;
       if (wd > 2000) $fatal(1, "Timeout waiting for core_rsp_valid on Tile %0d read addr=%08h", tile, addr);
     end
     if (!core_rsp_ack[tile]) $fatal(1, "Tile %0d missing rsp_ack on load", tile);
     rdata = core_rsp_rdata[tile];
     hit   = core_rsp_hit[tile];
+    @(negedge clk);
   endtask
 
   task automatic issue_flush(input int tile, input logic [ADDR_W-1:0] addr);
     int wd;
+    @(negedge clk);
+    core_req_valid[tile]    = 1'b1;
+    core_req_type[tile]     = CORE_FLUSH;
+    core_req_is_write[tile] = 1'b0;
+    core_req_addr[tile]     = addr;
     wd = 0;
-    while (!core_req_ready[tile]) begin
+    do begin
       @(posedge clk);
       wd++;
       if (wd > 2000) $fatal(1, "Timeout waiting for core_req_ready on Tile %0d flush", tile);
-    end
-    @(posedge clk);
-    core_req_valid[tile]    <= 1'b1;
-    core_req_type[tile]     <= CORE_FLUSH;
-    core_req_is_write[tile] <= 1'b0;
-    core_req_addr[tile]     <= addr;
-    @(posedge clk);
-    core_req_valid[tile]    <= 1'b0;
+    end while (!core_req_ready[tile]);
+    @(negedge clk);
+    core_req_valid[tile]    = 1'b0;
     wd = 0;
     while (!core_rsp_valid[tile]) begin
-      @(posedge clk);
+      @(negedge clk);
       wd++;
       if (wd > 2000) $fatal(1, "Timeout waiting for core_rsp_valid on Tile %0d flush addr=%08h", tile, addr);
     end
     if (!core_rsp_ack[tile]) $fatal(1, "Tile %0d missing rsp_ack on flush", tile);
+    @(negedge clk);
   endtask
 
   function automatic logic [31:0] lfsr32_step(input logic [31:0] s);
@@ -251,7 +254,8 @@ module tb_mesh_2x2;
              $time, LINE_HOME0, PAT_TILE1[63:0]);
 
     issue_read(2, LINE_HOME0, rd_val, rd_hit);
-    if (rd_val !== PAT_TILE1 || rd_hit !== 1'b0) $fatal(1, "Coherence mismatch on Tile 2 read");
+    if (rd_val !== PAT_TILE1 || rd_hit !== 1'b0)
+      $fatal(1, "Coherence mismatch on Tile 2 read: got=%016h exp=%016h hit=%b", rd_val[63:0], PAT_TILE1[63:0], rd_hit);
     $display("[DIR-T1b]   @%0t ns | Tile 2 -> Home 0 | LOAD  | addr=%08h | FWD_GETS(M) | data[63:0]=%016h | PASS",
              $time, LINE_HOME0, rd_val[63:0]);
 
@@ -332,9 +336,11 @@ module tb_mesh_2x2;
       bad_hdr[HDR_LEN_HI:HDR_LEN_LO]   = 6'd4;       // Illegal length -> must fire len_mismatch[0][VC_REQ]
       bad_hdr[HDR_DEST_LO +: TILE_ID_W]= 2'd1;
 
+      @(negedge clk);
       force dut.g_tile[0].u_cpu_tile.l1_noc_req_valid = 1'b1;
       force dut.g_tile[0].u_cpu_tile.l1_noc_req_flit  = bad_hdr;
       @(posedge clk);
+      @(negedge clk);
       release dut.g_tile[0].u_cpu_tile.l1_noc_req_valid;
       release dut.g_tile[0].u_cpu_tile.l1_noc_req_flit;
       repeat (2) @(posedge clk);

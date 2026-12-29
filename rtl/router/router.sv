@@ -99,34 +99,31 @@ module router import tile_pkg::*; #(
   assign tile_y = tile_id[0 +: COORD_W];
 
   function automatic logic [ROUTE_W-1:0] xy_route(
-    input logic [FLIT_W-1:0]  f,
-    input logic [COORD_W-1:0] tx,
-    input logic [COORD_W-1:0] ty
+    input logic [2*COORD_W-1:0] dest,
+    input logic [COORD_W-1:0]   tx,
+    input logic [COORD_W-1:0]   ty
   );
-    logic [7:0]         dest;
     logic [COORD_W-1:0] dx;
     logic [COORD_W-1:0] dy;
     begin
-      dest = f[HDR_DEST_HI:HDR_DEST_LO];
-      dx   = dest[COORD_W +: COORD_W];
-      dy   = dest[0 +: COORD_W];
+      dx = dest[COORD_W +: COORD_W];
+      dy = dest[0 +: COORD_W];
       if (dx != tx)      xy_route = (dx > tx) ? PORT_E : PORT_W;
       else if (dy != ty) xy_route = (dy > ty) ? PORT_N : PORT_S;
       else               xy_route = PORT_LOCAL;
     end
   endfunction
 
-`ifdef FORMAL_ROUTER
-  logic [LEN_W-1:0] wb_in_rem       [NUM_PORTS][NUM_VCS];
-  logic             wb_slot_head    [NUM_PORTS][NUM_VCS][VC_DEPTH];
-  logic [LEN_W-1:0] wb_slot_len_raw [NUM_PORTS][NUM_VCS][VC_DEPTH];
-`endif
+  `ifdef FORMAL_ROUTER
+  logic               wb_slot_head [NUM_PORTS][NUM_VCS][VC_DEPTH];
+  logic [LEN_W-1:0]   wb_slot_len  [NUM_PORTS][NUM_VCS][VC_DEPTH];
+  `endif
 
   // Single-write, single-read Distributed LUTRAMs per active (port, VC) -> Xilinx RAM32M
   for (genvar gp = 0; gp < NUM_PORTS; gp++) begin : g_in_ram
     if (PORT_MASK[gp]) begin : g_p_on
       wire [LEN_W-1:0] push_hlen_w = in_flit[gp][HDR_LEN_HI:HDR_LEN_LO];
-      assign push_route[gp]   = xy_route(in_flit[gp], tile_x, tile_y);
+      assign push_route[gp]   = xy_route(in_flit[gp][HDR_DEST_LO +: 2*COORD_W], tile_x, tile_y);
       assign push_is_long[gp] = (push_hlen_w > LEN_W'(1));
       assign push_len_m1[gp]  = push_is_long[gp] ? (push_hlen_w - LEN_W'(1)) : LEN_W'(0);
 
@@ -142,6 +139,12 @@ module router import tile_pkg::*; #(
           end
         end
         assign in_head[gp][gv] = mem[in_rd[gp][gv]];
+  `ifdef FORMAL_ROUTER
+        for (genvar gs = 0; gs < VC_DEPTH; gs++) begin : g_wb_slot
+          assign wb_slot_head[gp][gv][gs] = mem[gs][HDR_HEAD];
+          assign wb_slot_len[gp][gv][gs]  = mem[gs][HDR_LEN_HI:HDR_LEN_LO];
+        end
+  `endif
       end
     end else begin : g_p_off
       assign push_route[gp]   = '0;
@@ -149,6 +152,12 @@ module router import tile_pkg::*; #(
       assign push_len_m1[gp]  = '0;
       for (genvar gv = 0; gv < NUM_VCS; gv++) begin : g_in_vc_off
         assign in_head[gp][gv] = '0;
+  `ifdef FORMAL_ROUTER
+        for (genvar gs = 0; gs < VC_DEPTH; gs++) begin : g_wb_slot_off
+          assign wb_slot_head[gp][gv][gs] = 1'b0;
+          assign wb_slot_len[gp][gv][gs]  = '0;
+        end
+  `endif
       end
     end
   end
@@ -206,11 +215,12 @@ module router import tile_pkg::*; #(
 
   // Direct Switch + Wormhole Link Arbitration (VC priority + aging + RR port fairness)
   always_comb begin : comb_arb
-    int o, k, j, p, pp, v, best_v, best_age;
+    int o, k, j, p, pp, v, best_age;
+    logic [VC_W-1:0] best_v;
     logic port_found, vc_found, qual, elig;
 
     port_found = 1'b0; vc_found = 1'b0; qual = 1'b0; elig = 1'b0;
-    pp = 0; best_v = 0; best_age = 0;
+    o = 0; k = 0; j = 0; p = 0; pp = 0; v = 0; best_v = '0; best_age = 0;
 
     for (o = 0; o < NUM_PORTS; o++) begin
       out_slot_free[o] = PORT_MASK[o] && (!out_vld_q[o] || out_ready[o]);
@@ -244,7 +254,7 @@ module router import tile_pkg::*; #(
 
               // Ruling B1: fixed class priority, but the oldest aged VC wins the escape.
               vc_found = 1'b0;
-              best_v   = 0;
+              best_v   = '0;
               best_age = 0;
               for (j = 0; j < NUM_VCS; j++) begin
                 v    = int'(VC_PRIO_ORD[2*j +: 2]);
@@ -253,7 +263,7 @@ module router import tile_pkg::*; #(
                 if (elig && (!qual || (age[pp][v] >= AGE_W'(AGE_THRESH)))) begin
                   if (!vc_found || (qual && int'(age[pp][v]) > best_age)) begin
                     vc_found = 1'b1;
-                    best_v   = v;
+                    best_v   = v[VC_W-1:0];
                     best_age = int'(age[pp][v]);
                   end
                 end
@@ -263,7 +273,7 @@ module router import tile_pkg::*; #(
                 port_found  = 1'b1;
                 pick_hit[o] = 1'b1;
                 pick_p[o]   = pp[ROUTE_W-1:0];
-                pick_v[o]   = best_v[VC_W-1:0];
+                pick_v[o]   = best_v;
               end
             end
           end
@@ -376,144 +386,98 @@ module router import tile_pkg::*; #(
       end
 
       in_credit_ret <= cr_next;
+    end
+  end
 
 `ifdef FORMAL_ROUTER
+  logic [LEN_W-1:0] wr_rem [NUM_PORTS][NUM_VCS];
+
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      for (int p = 0; p < NUM_PORTS; p++)
+        for (int v = 0; v < NUM_VCS; v++)
+          wr_rem[p][v] <= '0;
+    end else begin
       for (int p = 0; p < NUM_PORTS; p++) begin
         if (PORT_MASK[p]) begin
           for (int v = 0; v < NUM_VCS; v++) begin
             if (in_push[p][v]) begin
-              wb_slot_head[p][v][in_wr[p][v]]    <= in_flit[p][HDR_HEAD];
-              wb_slot_len_raw[p][v][in_wr[p][v]] <= in_flit[p][HDR_LEN_HI:HDR_LEN_LO];
-              if (wb_in_rem[p][v] == '0)
-                wb_in_rem[p][v] <= push_is_long[p] ? push_len_m1[p] : LEN_W'(0);
-              else
-                wb_in_rem[p][v] <= wb_in_rem[p][v] - LEN_W'(1);
+              if (wr_rem[p][v] == '0) wr_rem[p][v] <= push_len_m1[p];
+              else                    wr_rem[p][v] <= wr_rem[p][v] - LEN_W'(1);
             end
           end
         end
       end
-`endif
     end
   end
 
-`ifdef FORMAL_ROUTER
-  always_ff @(posedge clk or negedge rst_n) begin : formal_rst_wb
-    if (!rst_n) begin
-      for (int p = 0; p < NUM_PORTS; p++) begin
-        for (int v = 0; v < NUM_VCS; v++) begin
-          wb_in_rem[p][v] <= '0;
-          for (int s = 0; s < VC_DEPTH; s++) begin
-            wb_slot_head[p][v][s]    <= 1'b0;
-            wb_slot_len_raw[p][v][s] <= '0;
-          end
-        end
-      end
-    end
-  end
+  always_comb begin
+    logic ptr_ok, cnt_ok, pkt_ok, slots_ok;
+    logic [PTR_W-1:0] idx;
+    logic [LEN_W-1:0] exp_rem;
 
-  always_comb begin : comb_formal_wb
-    int p, v, k, o;
-    logic [LEN_W-1:0] t_rem;
-    logic [PTR_W-1:0] s_idx;
-    logic             vc_ok;
-    logic             other_pkt_on_o;
+    ptr_ok   = 1'b0;
+    cnt_ok   = 1'b0;
+    pkt_ok   = 1'b0;
+    slots_ok = 1'b0;
+    idx      = '0;
+    exp_rem  = '0;
+    wb_fifo_inv_ok = '0;
+    wb_vc_inv_ok   = '0;
+    wb_link_inv_ok = '0;
 
-    t_rem          = '0;
-    s_idx          = '0;
-    vc_ok          = 1'b1;
-    other_pkt_on_o = 1'b0;
-    for (o = 0; o < NUM_PORTS; o++) begin
-      wb_link_act[o]    = link_act[o];
-      wb_link_vc[o]     = link_vc[o];
-      wb_link_rem[o]    = link_rem[o];
-      wb_out_vld_q[o]   = out_vld_q[o];
-      wb_link_inv_ok[o] = 1'b1;
-    end
-
-    for (p = 0; p < NUM_PORTS; p++) begin
-      for (v = 0; v < NUM_VCS; v++) begin
-        wb_in_head_exp[p][v] = (wb_in_rem[p][v] == LEN_W'(0));
-        vc_ok = 1'b1;
-
+    for (int p = 0; p < NUM_PORTS; p++) begin
+      wb_link_act[p]    = link_act[p];
+      wb_link_vc[p]     = link_vc[p];
+      wb_link_rem[p]    = link_rem[p];
+      wb_out_vld_q[p]   = out_vld_q[p];
+      wb_fifo_inv_ok[p] = 1'b1;
+      for (int v = 0; v < NUM_VCS; v++) begin
+        wb_in_head_exp[p][v] = (wr_rem[p][v] == '0);
         if (!PORT_MASK[p]) begin
-          if ((in_cnt[p][v] != '0) || (in_wr[p][v] != '0) || (in_rd[p][v] != '0) ||
-              pkt_vld[p][v] || (rem[p][v] != '0) || (wb_in_rem[p][v] != '0))
-            vc_ok = 1'b0;
+          wb_vc_inv_ok[p][v] = (in_cnt[p][v] == '0) && (in_wr[p][v] == '0) && (in_rd[p][v] == '0) &&
+                               !pkt_vld[p][v] && (rem[p][v] == '0) && (wr_rem[p][v] == '0);
         end else begin
-          if (in_cnt[p][v] > CNT_W'(VC_DEPTH)) vc_ok = 1'b0;
-          if (in_wr[p][v] != PTR_W'(in_rd[p][v] + PTR_W'(in_cnt[p][v]))) vc_ok = 1'b0;
-          if (wb_in_rem[p][v] > LEN_W'(8)) vc_ok = 1'b0;
-
-          if (!pkt_vld[p][v]) begin
-            if (rem[p][v] != '0) vc_ok = 1'b0;
-            t_rem = '0;
-          end else begin
-            if ((rem[p][v] < LEN_W'(1)) || (rem[p][v] > LEN_W'(8))) vc_ok = 1'b0;
-            if ((int'(route[p][v]) >= NUM_PORTS) || !PORT_MASK[route[p][v]]) vc_ok = 1'b0;
-            t_rem = rem[p][v];
-          end
-
-          for (k = 0; k < VC_DEPTH; k++) begin
-            if (k < int'(in_cnt[p][v])) begin
-              s_idx = PTR_W'(in_rd[p][v] + PTR_W'(k));
-              if (t_rem == '0) begin
-                if (!wb_slot_head[p][v][s_idx]) vc_ok = 1'b0;
-                if ((wb_slot_len_raw[p][v][s_idx] != LEN_W'(1)) &&
-                    (wb_slot_len_raw[p][v][s_idx] != LEN_W'(9)))
-                  vc_ok = 1'b0;
-                if (in_slot_is_long[p][v][s_idx] != (wb_slot_len_raw[p][v][s_idx] == LEN_W'(9)))
-                  vc_ok = 1'b0;
-                if (in_slot_len_m1[p][v][s_idx] !=
-                    ((wb_slot_len_raw[p][v][s_idx] == LEN_W'(9)) ? LEN_W'(8) : LEN_W'(0)))
-                  vc_ok = 1'b0;
-                if ((int'(in_slot_route[p][v][s_idx]) >= NUM_PORTS) ||
-                    !PORT_MASK[in_slot_route[p][v][s_idx]])
-                  vc_ok = 1'b0;
-                t_rem = in_slot_is_long[p][v][s_idx] ? LEN_W'(8) : LEN_W'(0);
+          ptr_ok = ((in_rd[p][v] + in_cnt[p][v][PTR_W-1:0]) == in_wr[p][v]);
+          cnt_ok = (in_cnt[p][v] <= CNT_W'(VC_DEPTH));
+          pkt_ok = !pkt_vld[p][v]
+                 ? (rem[p][v] == '0)
+                 : ((rem[p][v] >= LEN_W'(1)) && (rem[p][v] <= LEN_W'(8)) && PORT_MASK[route[p][v]]);
+          slots_ok = 1'b1;
+          exp_rem  = pkt_vld[p][v] ? rem[p][v] : LEN_W'(0);
+          for (int s = 0; s < VC_DEPTH; s++) begin
+            if (CNT_W'(s) < in_cnt[p][v]) begin
+              idx = in_rd[p][v] + PTR_W'(s);
+              if (!PORT_MASK[in_slot_route[p][v][idx]]) slots_ok = 1'b0;
+              if (in_slot_len_m1[p][v][idx] != (in_slot_is_long[p][v][idx] ? LEN_W'(8) : LEN_W'(0)))
+                slots_ok = 1'b0;
+              if (exp_rem == '0) begin
+                if (!wb_slot_head[p][v][idx]) slots_ok = 1'b0;
+                if (wb_slot_len[p][v][idx] != (in_slot_is_long[p][v][idx] ? LEN_W'(9) : LEN_W'(1)))
+                  slots_ok = 1'b0;
+                exp_rem = in_slot_len_m1[p][v][idx];
               end else begin
-                if (wb_slot_head[p][v][s_idx]) vc_ok = 1'b0;
-                t_rem = t_rem - LEN_W'(1);
+                if (wb_slot_head[p][v][idx]) slots_ok = 1'b0;
+                exp_rem = exp_rem - LEN_W'(1);
               end
             end
           end
-
-          if (t_rem != wb_in_rem[p][v]) vc_ok = 1'b0;
+          if (exp_rem != wr_rem[p][v]) slots_ok = 1'b0;
+          wb_vc_inv_ok[p][v] = ptr_ok && cnt_ok && pkt_ok && slots_ok && (wr_rem[p][v] <= LEN_W'(8));
         end
-        wb_vc_inv_ok[p][v] = vc_ok;
+        wb_fifo_inv_ok[p] = wb_fifo_inv_ok[p] & wb_vc_inv_ok[p][v];
       end
-      wb_fifo_inv_ok[p] = &wb_vc_inv_ok[p];
-    end
 
-    for (o = 0; o < NUM_PORTS; o++) begin
-      wb_link_inv_ok[o] = 1'b1;
-      if (!PORT_MASK[o]) begin
-        if (link_act[o] || out_vld_q[o] || (link_rem[o] != '0))
-          wb_link_inv_ok[o] = 1'b0;
+      if (!PORT_MASK[p]) begin
+        wb_link_inv_ok[p] = !link_act[p] && !out_vld_q[p] && (link_rem[p] == '0);
+      end else if (!link_act[p]) begin
+        wb_link_inv_ok[p] = (link_rem[p] == '0);
       end else begin
-        if (!link_act[o]) begin
-          if (link_rem[o] != '0) wb_link_inv_ok[o] = 1'b0;
-          for (p = 0; p < NUM_PORTS; p++)
-            for (v = 0; v < NUM_VCS; v++)
-              if (pkt_vld[p][v] && (route[p][v] == o[ROUTE_W-1:0]))
-                wb_link_inv_ok[o] = 1'b0;
-        end else begin
-          if ((link_rem[o] < LEN_W'(1)) || (link_rem[o] > LEN_W'(8)))
-            wb_link_inv_ok[o] = 1'b0;
-          if ((int'(link_p[o]) >= NUM_PORTS) || !PORT_MASK[link_p[o]])
-            wb_link_inv_ok[o] = 1'b0;
-          else if (!pkt_vld[link_p[o]][link_vc[o]] ||
-                   (route[link_p[o]][link_vc[o]] != o[ROUTE_W-1:0]) ||
-                   (rem[link_p[o]][link_vc[o]] != link_rem[o]))
-            wb_link_inv_ok[o] = 1'b0;
-
-          other_pkt_on_o = 1'b0;
-          for (p = 0; p < NUM_PORTS; p++)
-            for (v = 0; v < NUM_VCS; v++)
-              if (pkt_vld[p][v] && (route[p][v] == o[ROUTE_W-1:0]) &&
-                  !((p[ROUTE_W-1:0] == link_p[o]) && (v[VC_W-1:0] == link_vc[o])))
-                other_pkt_on_o = 1'b1;
-          if (other_pkt_on_o) wb_link_inv_ok[o] = 1'b0;
-        end
+        wb_link_inv_ok[p] = PORT_MASK[link_p[p]] &&
+                            (link_rem[p] >= LEN_W'(1)) && (link_rem[p] <= LEN_W'(8)) &&
+                            pkt_vld[link_p[p]][link_vc[p]] &&
+                            (rem[link_p[p]][link_vc[p]] == link_rem[p]) &&
+                            (route[link_p[p]][link_vc[p]] == p[ROUTE_W-1:0]);
       end
     end
   end
