@@ -80,7 +80,7 @@ All functional tests were re-run **after** every RTL and formal edit above:
 
 Updated in lockstep with this report:
 - `docs/FORMAL_FIX_REPORT.md` (this file — dedicated traceability report)
-- `docs/02_PROBLEM_LOG.md` (updated `P-010`, added `P-012`)
+- `docs/02_PROBLEM_LOG.md` (updated `F-010`, added `F-012`)
 - `docs/03_CHANGELOG.md` (added Milestone 6)
 - `docs/06_VERIFICATION_PLAN.md` (updated §3 Formal method with exact `read_slang` + `cvc5` proofs)
 - `docs/LIVE_PROGRESS.md` (updated to Milestone 6)

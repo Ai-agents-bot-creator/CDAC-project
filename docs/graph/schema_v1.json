@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schema_v1.json",
+  "title": "Four-Layer Hardware Verification Knowledge Graph (v1)",
+  "description": "Shared schema for the post-G knowledge graph (Code, Assertion, Test, Spec) joined by assertion_id (e.g. A5.2, A1.1, A2.6).",
+  "type": "object",
+  "required": ["schema_version", "nodes", "edges"],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "commit": {
+      "type": "string",
+      "description": "Git commit hash this snapshot was extracted from (optional for partial contributions)."
+    },
+    "nodes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "layer", "type", "name", "source_file", "metadata"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable unique ID, e.g. 'code:l1_mesi_ctrl', 'assertion:A5.2', 'test:f1_dma_write:T1', 'spec:WP_3.11'."
+          },
+          "layer": {
+            "type": "string",
+            "enum": ["code", "assertion", "test", "spec"]
+          },
+          "type": {
+            "type": "string",
+            "description": "Entity kind within layer: module|signal|package (code), sva_property (assertion), cocotb_test|scenario (test), wp_section|ledger_rule (spec)."
+          },
+          "name": {
+            "type": "string"
+          },
+          "source_file": {
+            "type": "string",
+            "description": "Repo-relative path (and optional :line)."
+          },
+          "metadata": {
+            "type": "object",
+            "properties": {
+              "assertion_ids": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "Join keys (e.g. ['A5.2', 'WP_3.11']) linking this node to assertions/spec."
+              },
+              "status": {
+                "type": "string",
+                "enum": ["pass", "fail", "unknown", "frozen", "draft"]
+              }
+            },
+            "additionalProperties": true
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["from", "to", "relation", "metadata"],
+        "properties": {
+          "from": { "type": "string" },
+          "to": { "type": "string" },
+          "relation": {
+            "type": "string",
+            "description": "Structural (instantiates, imports) or semantic/traceability (verifies, implements, specifies, forward_path, invalidation_path, credit_path)."
+          },
+          "metadata": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

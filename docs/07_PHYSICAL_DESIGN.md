@@ -1,9 +1,15 @@
-# 07 — Physical design
+# 07 — Physical Design & FPGA Implementation
+
+> **Document Purpose**: Hardware synthesis and physical implementation specification for FPGA emulation on the Xilinx Zynq-7000 (ZedBoard), defining clocking, reset, IO budgets, and static timing constraints.
+> **Writing Standard**: Formatted with explicit adherence to ~80% ASD-STE100 (Simplified Technical English) language standards — precise numerical budgets, concise constraint statements, and unambiguous implementation parameters.
+>
+> **Lineage note (2026-12-31 sync):** sections 1–7 carry the measured `cdac_project_fix_v2` closure figures; the design-intent budgets at the end are the `docs/project-report-full` lineage and were written before post-route measurement. Where the two disagree on a target, both are preserved.
 
 ## 1. Device and board
 
 - **Target Device:** AMD / Xilinx Zynq-7000 `xc7z020clg484-1` (Speed Grade `-1`, Avnet ZedBoard).
 - **Available PL Silicon (`xc7z020clg484-1`):** `53,200` Slice LUTs (`17,400` LUTRAM SLICEM), `106,400` Slice Flip-Flops, `140` `RAMB36E1` (`280` `RAMB18E1`), `220` `DSP48E1`.
+- **Emulation Topology:** 2×2 mesh (4 CPU tiles, all corner positions with unused ports tied off).
 - **Two Physical Build Targets:**
   - **2×2 Mesh (`fpga_top`, `syn/fpga/`):** `L1_ACTIVE = 4'b0001`, `DMA_EN = 1'b0`, `MEM_LINES = 256` per tile.
   - **Standalone 1×1 (`single_tile_top`, `single_tile/syn/fpga/`):** Minimal single-tile slice (`~30/140 RAMB36E1 = 21.4%` BRAM, `< 25%` of 2×2 logic) guaranteed to fit with large timing/area slack.
@@ -51,7 +57,7 @@ The table below separates **Target** from **Ceiling** and records exact **Vivado
 - **`g_mem[0..3].u_mem` (`fpga_mem` 4×):** **`272` LUTs total (`68` LUTs × 4)** vs `2,320` in V4 (**`-2,048` LUTs exact**), `1,024` FFs (`256` × 4), `28×36 + 4×18` BRAM.
 - **`g_core[0].u_core` + `u_rst_sync`:** `47` + `1` LUTs, `23` + `2` FFs.
 
-*(Delta explanation: `61,095 -> 44,368` = **`-16,727` LUTs** total savings vs unoptimized `v2`, and **`-3,502` LUTs** below V4 `47,870`, with every `v1` + `v2` protocol fix preserved; see `02_PROBLEM_LOG.md §P-009`.)*
+*(Delta explanation: `61,095 -> 44,368` = **`-16,727` LUTs** total savings vs unoptimized `v2`, and **`-3,502` LUTs** below V4 `47,870`, with every `v1` + `v2` protocol fix preserved; see `02_PROBLEM_LOG.md §F-009`.)*
 
 ---
 
@@ -84,3 +90,37 @@ Ordered fallback plan if a local `make synth_vivado` run still encounters fit or
 1. **Timing fallback (if `50 MHz` has negative slack on tight routing):** Lower `u_mmcm` `CLKOUT0_DIVIDE_F` from `20.0` (`50 MHz`) to `25.0` (`40 MHz`, `1000 / 25`) — zero protocol change.
 2. **Router/Mux LUTRAM fallback:** Reduce `VC_DEPTH` in `tile_pkg.sv`? **Not recommended** without re-verifying credit wrap-around; prefer lowering `fpga_mem` `MEM_LINES` (`256 -> 128`) or `dir_ctrl` `RXQ_DEPTH` (`16 -> 8`) first if BRAM/LUTs tighten.
 3. **Standalone 1×1 physical build (`single_tile/`):** If a full 2×2 target requires external instrumentation/ILA overhead (`> 8k` Debug Hub LUTs), deploy `single_tile/syn/fpga/vivado_synth.tcl` (`~30/140 RAMB36E1 = 21.4%`, `< 25%` logic), leaving >75% of the XC7Z020 free for AXI/ILA cores.
+
+---
+
+## 8. Design-intent budgets & critical-path plan (`docs/project-report-full` lineage)
+
+### Target platform
+- **Device**: AMD Xilinx Zynq-7000 SoC (`XC7Z020-CLG484-1`) on ZedBoard.
+- **Clock Frequency**: 100 MHz (Target Clock Period: 10.0 ns).
+- **Emulation Topology**: 2×2 mesh (4 CPU Tiles, all corner positions with unused ports tied off).
+
+### Synthesis & implementation constraints
+- Target Toolchain: Vivado 2026.1 / pinned release.
+- Static Timing Constraints:
+  - Setup Uncertainty: 0.2 ns
+  - Hold Uncertainty: 0.1 ns
+  - I/O Delays: Max 2.0 ns / Min 0.5 ns
+  - Reset Synchronizer: Declared false path in XDC.
+  - Slack Requirements: WNS ≥ 0.0 ns, WHS ≥ 0.0 ns, WPWS ≥ 3.750 ns.
+- Critical Path Optimization:
+  1. Pipeline split between L2 tag compare and directory state lookup.
+  2. Router 4-stage pipeline (RC/VA/SA/ST) separating arbitration from crossbar traversal.
+  3. Registered decoder outputs on the NIC to cache boundaries.
+
+### Resource budget (2×2 configuration, design intent)
+
+| Resource | Target | Ceiling | Available | Notes |
+|---|---|---|---|---|
+| LUTs | < 20,000 | 40,000 | 53,200 | Coherence fabric only; no processor core |
+| FFs | < 25,000 | 50,000 | 106,400 | |
+| BRAM36 | 28 | 80 | 140 | Unconstrained at 2×2 — BRAM is not the binding resource |
+| DSP48 | 0 | 0 | 220 | No arithmetic paths in coherence fabric |
+| Power | — | 50 mW | — | Estimated on-chip core power |
+
+- **Power**: ≤ 50 mW estimated on-chip core power.
